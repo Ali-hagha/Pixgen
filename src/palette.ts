@@ -102,3 +102,67 @@ export function validatePalette(colors: string[]): string[] {
 
   return normalizedPalette;
 }
+
+/** A shared palette file: named colours, index 0 (transparent) is implicit. */
+export interface PaletteProfile {
+  name: string;
+  /** Full palette with index 0 = transparent, ready for a sprite. */
+  palette: string[];
+  /** Name of each palette index ("transparent" for 0). */
+  names: string[];
+}
+
+/**
+ * Parses a palette profile:
+ *   { "name": "farm", "colors": [ { "name": "outline", "hex": "#2b1d1a" }, ... ] }
+ * Colours must be opaque and unique; names must be unique.
+ */
+export function parsePaletteProfile(text: string, label = "palette profile"): PaletteProfile {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`${label} is not valid JSON: ${(err as Error).message}`);
+  }
+  const obj = raw as { name?: unknown; colors?: unknown };
+  if (!obj || typeof obj.name !== "string" || !Array.isArray(obj.colors) || obj.colors.length === 0) {
+    throw new Error(`${label} needs a "name" and a non-empty "colors" array.`);
+  }
+  const names = ["transparent"];
+  const hexes = [TRANSPARENT_HEX];
+  for (const [i, entry] of (obj.colors as unknown[]).entries()) {
+    const e = entry as { name?: unknown; hex?: unknown };
+    if (!e || typeof e.name !== "string" || !e.name || typeof e.hex !== "string") {
+      throw new Error(`${label}: colour ${i + 1} needs a "name" and a "hex".`);
+    }
+    if (names.includes(e.name)) {
+      throw new Error(`${label}: colour name "${e.name}" is used twice.`);
+    }
+    names.push(e.name);
+    hexes.push(e.hex);
+  }
+  const palette = validatePalette(hexes);
+  const seen = new Set<string>();
+  palette.forEach((hex, i) => {
+    if (seen.has(hex)) {
+      throw new Error(`${label}: "${names[i]}" repeats colour ${hex}.`);
+    }
+    seen.add(hex);
+  });
+  return { name: obj.name, palette, names };
+}
+
+/** Index of the opaque palette colour closest to (r, g, b), by squared RGB distance. Never returns 0. */
+export function nearestColorIndex(palette: string[], r: number, g: number, b: number): number {
+  let best = 1;
+  let bestDist = Infinity;
+  for (let i = 1; i < palette.length; i++) {
+    const c = parseHexColor(palette[i]).rgba;
+    const d = (c.r - r) ** 2 + (c.g - g) ** 2 + (c.b - b) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}

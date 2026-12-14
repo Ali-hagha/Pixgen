@@ -1,47 +1,20 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { PNG } from "pngjs";
-import { parseHexColor } from "./palette.js";
-import type {
-  CanvasState,
-  DefoldProjectCheckResult,
-  ExportResult,
-} from "./types.js";
+import { colorCounts } from "./ops.js";
+import type { PaletteProfile } from "./palette.js";
+import { renderPngBuffer } from "./render.js";
+import type { Workspace } from "./workspace.js";
+import type { CanvasState, DefoldProjectCheckResult, ExportResult } from "./types.js";
 
-/**
- * Renders an indexed CanvasState to a raw PNG Buffer (RGBA, 8-bit).
- */
-export function renderPngBuffer(canvas: CanvasState): Buffer {
-  const { width, height, pixels, palette } = canvas;
-  const rgbaPalette = palette.map((hex) => parseHexColor(hex).rgba);
+export { renderPngBuffer };
 
-  const png = new PNG({
-    width,
-    height,
-    colorType: 6, // RGBA
-  });
+/** Marks atlases Pixgen wrote, so it never overwrites one it didn't. */
+export const ATLAS_MARKER = "# Written by pixgen export_to_defold";
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const colorIndex = pixels[y][x];
-      const color = rgbaPalette[colorIndex] ?? { r: 0, g: 0, b: 0, a: 0 };
-      const offset = (y * width + x) * 4;
-      png.data[offset] = color.r;
-      png.data[offset + 1] = color.g;
-      png.data[offset + 2] = color.b;
-      png.data[offset + 3] = color.a;
-    }
-  }
-
-  return PNG.sync.write(png);
-}
-
-/**
- * Generates a Defold .atlas file referencing the given project-relative image path.
- * Always sets extrude_borders: 2 to prevent texture bleed.
- */
+/** A one-image Defold .atlas with extrude_borders: 2 (prevents texture bleed). */
 export function generateAtlasContent(imageResourcePath: string): string {
   return [
+    ATLAS_MARKER,
     "images {",
     `  image: "${imageResourcePath}"`,
     "}",
@@ -52,113 +25,138 @@ export function generateAtlasContent(imageResourcePath: string): string {
   ].join("\n");
 }
 
+/** Value of key under [section] in an ini file (game.project); keys in other sections don't count. */
+export function extractIniValue(content: string, section: string, key: string): string | undefined {
+  let current = "";
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    const sec = line.match(/^\[(.+)\]$/);
+    if (sec) {
+      current = sec[1].trim();
+      continue;
+    }
+    if (current !== section) continue;
+    const eq = line.indexOf("=");
+    if (eq > 0 && line.slice(0, eq).trim() === key) return line.slice(eq + 1).trim();
+  }
+  return undefined;
+}
+
 /**
- * Walks up from startDir looking for a Defold `game.project` file.
- * If found, checks whether `default_texture_min_filter` and `default_texture_mag_filter`
- * are set to `nearest` so pixel art does not render blurry.
+ * Walks up from startDir to a Defold game.project and checks that [graphics] default_texture_min_filter and
+ * default_texture_mag_filter are "nearest", so pixel art stays sharp.
  */
-export async function checkDefoldGameProject(
-  startDir: string
-): Promise<DefoldProjectCheckResult> {
-  let currentDir = path.resolve(startDir);
-
-  while (true) {
-    const candidate = path.join(currentDir, "game.project");
+export async function checkDefoldGameProject(startDir: string): Promise<DefoldProjectCheckResult> {
+  let dir = path.resolve(startDir);
+  for (;;) {
+    const candidate = path.join(dir, "game.project");
     try {
-      const stat = await fs.stat(candidate);
-      if (stat.isFile()) {
+      if ((await fs.stat(candidate)).isFile()) {
         const content = await fs.readFile(candidate, "utf8");
-        const minFilter = extractIniValue(content, "default_texture_min_filter");
-        const magFilter = extractIniValue(content, "default_texture_mag_filter");
+        const minFilter = extractIniValue(content, "graphics", "default_texture_min_filter");
+        const magFilter = extractIniValue(content, "graphics", "default_texture_mag_filter");
         const isNearest = minFilter === "nearest" && magFilter === "nearest";
-
         const result: DefoldProjectCheckResult = {
           found: true,
-          projectRoot: currentDir,
+          projectRoot: dir,
           gameProjectPath: candidate,
           minFilter,
           magFilter,
           isNearest,
         };
-
         if (!isNearest) {
           result.warning =
             `Defold project found at ${candidate}, but texture filtering is not set to 'nearest' ` +
             `(default_texture_min_filter=${minFilter ?? "unset"}, default_texture_mag_filter=${magFilter ?? "unset"}). ` +
             `Sprites will appear blurry in Defold until you set both to 'nearest' under [graphics] in game.project.`;
         }
-
         return result;
       }
     } catch {
-      // Not found in this directory; continue walking up
+      // not here; keep walking up
     }
-
-    const parent = path.dirname(currentDir);
-    if (parent === currentDir) {
-      break;
-    }
-    currentDir = parent;
+    const parent = path.dirname(dir);
+    if (parent === dir) return { found: false, isNearest: false };
+    dir = parent;
   }
-
-  return {
-    found: false,
-    isNearest: false,
-  };
 }
 
-function extractIniValue(content: string, key: string): string | undefined {
-  const regex = new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, "m");
-  const match = content.match(regex);
-  return match ? match[1].trim() : undefined;
+/** Throws if the sprite uses a colour that isn't in its palette file. */
+export function checkAgainstProfile(canvas: CanvasState, profile: PaletteProfile): void {
+  const allowed = new Set(profile.palette);
+  const bad: string[] = [];
+  for (const [idx] of colorCounts(canvas)) {
+    if (idx !== 0 && !allowed.has(canvas.palette[idx])) bad.push(`[${idx}] ${canvas.palette[idx]}`);
+  }
+  if (bad.length) {
+    throw new Error(
+      `'${canvas.name}' uses colours that aren't in palette '${profile.name}': ${bad.join(", ")}. ` +
+        `Use set_palette with the palette file, or replace those colours.`
+    );
+  }
+}
+
+function checkName(spriteName: string): string {
+  const trimmed = spriteName.trim();
+  if (!trimmed || /[\\/]/.test(trimmed) || trimmed.includes("..")) {
+    throw new Error(`Invalid spriteName "${spriteName}": must be a plain filename without path separators.`);
+  }
+  return trimmed;
+}
+
+/** Writes only `<spriteName>.png` into outputDir. */
+export async function exportPng(
+  ws: Workspace,
+  canvas: CanvasState,
+  outputDir: string,
+  spriteName: string
+): Promise<string> {
+  const name = checkName(spriteName);
+  return ws.writeFile(path.join(outputDir, `${name}.png`), renderPngBuffer(canvas));
 }
 
 /**
- * Exports the active canvas as `<spriteName>.png` and `<spriteName>.atlas` into `outputDir`.
+ * Writes `<spriteName>.png` and a one-image `<spriteName>.atlas` into outputDir. An existing atlas that Pixgen
+ * didn't write is kept, not overwritten.
  */
 export async function exportToDefold(
+  ws: Workspace,
   canvas: CanvasState,
   outputDir: string,
   spriteName: string
 ): Promise<ExportResult> {
-  const trimmedName = spriteName.trim();
-  if (
-    !trimmedName ||
-    trimmedName.includes("/") ||
-    trimmedName.includes("\\") ||
-    trimmedName.includes("..")
-  ) {
-    throw new Error(
-      `Invalid spriteName "${spriteName}": must be a plain filename without path separators.`
-    );
+  const name = checkName(spriteName);
+  const warnings: string[] = [];
+  const pngPath = await exportPng(ws, canvas, outputDir, name);
+  const outDir = path.dirname(pngPath);
+  const atlasPath = path.join(outDir, `${name}.atlas`);
+
+  const projectCheck = await checkDefoldGameProject(outDir);
+  let base: string;
+  if (projectCheck.found && projectCheck.projectRoot) {
+    base = projectCheck.projectRoot;
+  } else if (ws.root) {
+    base = ws.root;
+    warnings.push(`No game.project found above ${outDir}; the atlas path assumes the Pixgen root is the project root.`);
+  } else {
+    base = outDir;
+    warnings.push(`No game.project found above ${outDir}; the atlas path assumes the PNG sits at the project root. Fix it if not.`);
   }
+  const atlasImageResourcePath = "/" + path.relative(base, pngPath).split(path.sep).join("/");
 
-  const resolvedOutDir = path.resolve(outputDir);
-  await fs.mkdir(resolvedOutDir, { recursive: true });
-
-  const pngPath = path.join(resolvedOutDir, `${trimmedName}.png`);
-  const atlasPath = path.join(resolvedOutDir, `${trimmedName}.atlas`);
-
-  const pngBuffer = renderPngBuffer(canvas);
-  await fs.writeFile(pngPath, pngBuffer);
-
-  const projectCheck = await checkDefoldGameProject(resolvedOutDir);
-  const atlasImageResourcePath =
-    projectCheck.found && projectCheck.projectRoot
-      ? "/" +
-        path
-          .relative(projectCheck.projectRoot, pngPath)
-          .split(path.sep)
-          .join("/")
-      : `/assets/generated/${trimmedName}.png`;
-
-  const atlasContent = generateAtlasContent(atlasImageResourcePath);
-  await fs.writeFile(atlasPath, atlasContent, "utf8");
-
-  return {
-    pngPath,
-    atlasPath,
-    atlasImageResourcePath,
-    projectCheck,
-  };
+  let atlasWritten = true;
+  try {
+    const existing = await fs.readFile(atlasPath, "utf8");
+    if (!existing.startsWith(ATLAS_MARKER)) {
+      atlasWritten = false;
+      warnings.push(`Kept the existing ${atlasPath}: Pixgen didn't write it, so it won't overwrite it.`);
+    }
+  } catch {
+    // no atlas yet
+  }
+  if (atlasWritten) {
+    await ws.writeFile(atlasPath, generateAtlasContent(atlasImageResourcePath));
+  }
+  return { pngPath, atlasPath, atlasImageResourcePath, atlasWritten, projectCheck, warnings };
 }
