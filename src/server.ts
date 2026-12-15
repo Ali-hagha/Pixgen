@@ -2,13 +2,13 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { checkAgainstProfile, exportPng, exportToDefold } from "./exporter.js";
+import { checkAgainstProfile, exportPng, exportToDefold, exportVariants } from "./exporter.js";
 import { importPng } from "./importer.js";
-import { applyStep, colorCounts, rect, setPixels, type DrawStep } from "./ops.js";
+import { applyStep, colorCounts, lintSprite, rect, setPixels, type DrawStep } from "./ops.js";
 import { DEFAULT_PALETTE } from "./palette.js";
 import { renderScaled, renderSheet } from "./render.js";
-import { asciiPreview, cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS } from "./sprite.js";
-import type { CanvasState, PixelTuple } from "./types.js";
+import { asciiPreview, cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS, validateSlice9 } from "./sprite.js";
+import type { CanvasState, PixelTuple, Slice9Insets } from "./types.js";
 import { UNDO_DEPTH, Workspace } from "./workspace.js";
 
 type ToolResult = {
@@ -55,6 +55,8 @@ const pathArg = z
 const int = () => z.number().int();
 const color = () => int().min(0).describe("Palette index (0 = transparent)");
 
+const slice9Schema = z.tuple([int().min(0), int().min(0), int().min(0), int().min(0)]).describe("9-slice insets [left, top, right, bottom]");
+
 const stepSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("pixels"),
@@ -65,6 +67,11 @@ const stepSchema = z.discriminatedUnion("op", [
     x: int(), y: int(), width: int().min(1), height: int().min(1), color: color(),
     filled: z.boolean().optional().describe("false = 1-pixel border only (default true)"),
   }),
+  z.object({
+    op: z.literal("rounded_rect"),
+    x: int(), y: int(), width: int().min(1), height: int().min(1), radius: int().min(0), color: color(),
+    filled: z.boolean().optional().describe("false = 1-pixel border only (default true)"),
+  }),
   z.object({ op: z.literal("line"), x1: int(), y1: int(), x2: int(), y2: int(), color: color() }),
   z.object({
     op: z.literal("ellipse"),
@@ -72,12 +79,46 @@ const stepSchema = z.discriminatedUnion("op", [
     filled: z.boolean().optional().describe("false = 1-pixel outline only (default true)"),
   }),
   z.object({ op: z.literal("fill"), x: int(), y: int(), color: color() }),
+  z.object({
+    op: z.literal("dither"),
+    x: int(), y: int(), width: int().min(1), height: int().min(1),
+    colorA: color(), colorB: color(),
+    pattern: z.enum(["checker", "bayer25", "bayer75"]).optional(),
+    onlyNonZero: z.boolean().optional(),
+  }),
+  z.object({ op: z.literal("shift"), dx: int(), dy: int(), wrap: z.boolean().optional() }),
+  z.object({
+    op: z.literal("blit"),
+    src: z.string().min(1).describe("Source sprite path to stamp onto this sprite"),
+    x: int().optional(), y: int().optional(),
+    sx: int().optional(), sy: int().optional(),
+    width: int().min(1).optional(), height: int().min(1).optional(),
+    skipZero: z.boolean().optional(),
+  }),
   z.object({ op: z.literal("mirror_x"), from: z.enum(["left", "right"]).optional() }),
   z.object({ op: z.literal("mirror_y"), from: z.enum(["top", "bottom"]).optional() }),
   z.object({
     op: z.literal("outline"),
     color: color(),
     corners: z.boolean().optional().describe("Also outline diagonal neighbours (default false)"),
+  }),
+  z.object({
+    op: z.literal("sel_outline"),
+    map: z.record(z.string(), color()).describe("Map neighbor colorIndex (as string) -> outline colorIndex"),
+    fallbackColor: color(),
+    corners: z.boolean().optional(),
+  }),
+  z.object({
+    op: z.literal("bevel"),
+    highlight: color(),
+    shadow: color(),
+    onlyIndex: color().optional(),
+  }),
+  z.object({
+    op: z.literal("drop_shadow"),
+    color: color(),
+    dx: int().optional(),
+    dy: int().optional(),
   }),
   z.object({ op: z.literal("replace"), from: color(), to: color() }),
   z.object({ op: z.literal("clear") }),
@@ -120,6 +161,7 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         name: z.string().optional().describe("Sprite name (default: the file name)"),
         paletteProfile: z.string().optional().describe("Palette file path, e.g. art/palette.json"),
         palette: z.array(z.string()).optional(),
+        slice9: slice9Schema.optional(),
         overwrite: z.boolean().optional().default(false),
       },
     },
@@ -134,7 +176,14 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         }
       }
       const pal = await paletteFor(a);
-      const canvas = newCanvas(a.name ?? defaultName(a.path), a.width, a.height, pal.palette, pal.profile);
+      const canvas = newCanvas(
+        a.name ?? defaultName(a.path),
+        a.width,
+        a.height,
+        pal.palette,
+        pal.profile,
+        a.slice9 as Slice9Insets | undefined
+      );
       await ws.saveSprite(a.path, canvas);
       return text(
         `Created '${canvas.name}' (${canvas.width}x${canvas.height}) at ${ws.display(abs)} with ${canvas.palette.length} colours:\n` +
@@ -192,30 +241,55 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
   );
 
   server.registerTool(
+    "set_slice9",
+    {
+      description: "Set or clear 9-slice insets [left, top, right, bottom] in native pixels for UI panels/buttons.",
+      inputSchema: {
+        path: pathArg,
+        slice9: slice9Schema.nullable(),
+      },
+    },
+    safe(async (a) =>
+      edit(a.path, (c) => {
+        if (a.slice9 === null) {
+          delete c.slice9;
+          return "Cleared slice9 insets.";
+        }
+        c.slice9 = validateSlice9(a.slice9, c.width, c.height);
+        return `Set slice9 to [${c.slice9.join(", ")}].`;
+      })
+    )
+  );
+
+  server.registerTool(
     "draw",
     {
       description:
         "Apply several drawing steps in one call, in order. If any step fails, nothing changes. Steps: " +
-        "pixels {pixels}, rect {x,y,width,height,color,filled?}, line {x1,y1,x2,y2,color}, " +
-        "ellipse {x,y,width,height,color,filled?} (fits the box; equal width and height = circle), " +
-        "fill {x,y,color} (flood fill), mirror_x {from: left|right}, mirror_y {from: top|bottom}, " +
-        "outline {color, corners?} (1-pixel border around everything coloured), replace {from,to}, clear. " +
-        "Shapes are trimmed at the canvas edge.",
+        "pixels, rect, rounded_rect, line, ellipse, fill, dither, shift, blit, mirror_x, mirror_y, outline, " +
+        "sel_outline, bevel, drop_shadow, replace, clear. Shapes are trimmed at the canvas edge.",
       inputSchema: { path: pathArg, steps: z.array(stepSchema).min(1).max(200) },
     },
-    safe(async (a) =>
-      edit(a.path, (c) => {
+    safe(async (a) => {
+      const steps = a.steps as DrawStep[];
+      const resolvedSources = new Map<string, CanvasState>();
+      for (const s of steps) {
+        if (s.op === "blit" && !resolvedSources.has(s.src)) {
+          resolvedSources.set(s.src, await ws.loadSprite(s.src));
+        }
+      }
+      return edit(a.path, (c) => {
         const parts: string[] = [];
-        (a.steps as DrawStep[]).forEach((s, i) => {
+        steps.forEach((s, i) => {
           try {
-            parts.push(`${s.op} ${applyStep(c, s)}`);
+            parts.push(`${s.op} ${applyStep(c, s, resolvedSources)}`);
           } catch (err) {
             throw new Error(`Step ${i + 1} (${s.op}) failed, nothing was changed: ${(err as Error).message}`);
           }
         });
-        return `Applied ${a.steps.length} step(s): ${parts.join(", ")} pixel(s).`;
-      })
-    )
+        return `Applied ${steps.length} step(s): ${parts.join(", ")} pixel(s).`;
+      });
+    })
   );
 
   server.registerTool(
@@ -251,6 +325,7 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         grid: z.boolean().optional().default(true),
         background: z.string().optional().describe('Hex colour behind transparent pixels (default "checker")'),
         grayscale: z.boolean().optional().default(false),
+        showSlice9: z.boolean().optional().default(true),
       },
     },
     safe(async (a) => {
@@ -260,6 +335,7 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         grid: a.grid,
         background: a.background ?? "checker",
         grayscale: a.grayscale,
+        showSlice9: a.showSlice9,
       });
       const used = [...colorCounts(c).keys()].filter((i) => i !== 0).length;
       return {
@@ -378,6 +454,60 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
       }
       for (const w of r.warnings) lines.push(`  WARNING: ${w}`);
       return text(lines.join("\n"));
+    })
+  );
+
+  server.registerTool(
+    "lint_sprite",
+    {
+      description:
+        "Inspect a sprite for 1px orphan noise, bounding-box fill ratio, colour count, and luminance contrast spread.",
+      inputSchema: { path: pathArg },
+    },
+    safe(async (a) => {
+      const c = await ws.loadSprite(a.path);
+      const r = lintSprite(c);
+      const box = r.bounds ? `${r.bounds.width}x${r.bounds.height} at (${r.bounds.minX},${r.bounds.minY})` : "empty";
+      const lines = [
+        `Lint '${c.name}' (${c.width}x${c.height}): ${r.colorsUsed} colour(s), ${Math.round(r.fillRatio * 100)}% filled, bounds ${box}, luminance spread ${r.luminanceSpread}/255.`,
+      ];
+      if (r.warnings.length) {
+        lines.push("Warnings:");
+        for (const w of r.warnings) lines.push(`  - ${w}`);
+      } else {
+        lines.push("Status: OK");
+      }
+      return text(lines.join("\n"));
+    })
+  );
+
+  server.registerTool(
+    "export_variants",
+    {
+      description:
+        "Export colour-swapped variants from one template sprite (e.g. green/amber/wood/disabled UI buttons) into outputDir (and optionally save .pxdef.json sources into sourceDir).",
+      inputSchema: {
+        path: pathArg,
+        outputDir: z.string().min(1),
+        variants: z
+          .array(
+            z.object({
+              name: z.string().min(1),
+              replaceMap: z.record(z.string(), color()),
+              sourceDir: z.string().optional(),
+            })
+          )
+          .min(1),
+      },
+    },
+    safe(async (a) => {
+      const c = await loadForExport(a.path);
+      const profile = c.paletteProfile ? await ws.loadPaletteProfile(c.paletteProfile) : undefined;
+      const results = await exportVariants(ws, c, a.outputDir, a.variants, profile);
+      return text(
+        `Exported ${results.length} variant(s) from '${c.name}': ` +
+          results.map((r) => `${r.name} -> ${ws.display(r.pngPath)}`).join(", ")
+      );
     })
   );
 

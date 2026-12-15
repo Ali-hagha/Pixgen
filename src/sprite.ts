@@ -1,5 +1,5 @@
 import { TRANSPARENT_HEX, validatePalette } from "./palette.js";
-import type { CanvasState } from "./types.js";
+import type { CanvasState, Slice9Insets } from "./types.js";
 
 /** One character per palette index in sprite files and ASCII previews ('.' is transparent). */
 export const SYMBOLS =
@@ -18,8 +18,28 @@ export interface SpriteFile {
   width: number;
   height: number;
   paletteProfile?: string;
+  slice9?: Slice9Insets;
   palette: string[];
   rows: string[];
+}
+
+export function validateSlice9(slice9: unknown, width: number, height: number): Slice9Insets {
+  if (!Array.isArray(slice9) || slice9.length !== 4) {
+    throw new Error("slice9 must be a 4-element array [left, top, right, bottom].");
+  }
+  const nums = slice9.map((n, i) => {
+    if (!Number.isInteger(n) || n < 0) {
+      throw new Error(`slice9[${i}] must be a non-negative integer, got ${n}.`);
+    }
+    return n as number;
+  }) as Slice9Insets;
+  if (nums[0] + nums[2] >= width) {
+    throw new Error(`slice9 horizontal insets (${nums[0]} + ${nums[2]}) must be less than width (${width}).`);
+  }
+  if (nums[1] + nums[3] >= height) {
+    throw new Error(`slice9 vertical insets (${nums[1]} + ${nums[3]}) must be less than height (${height}).`);
+  }
+  return nums;
 }
 
 function assertSize(label: string, n: number): void {
@@ -35,7 +55,8 @@ export function newCanvas(
   width: number,
   height: number,
   palette: string[],
-  paletteProfile?: string
+  paletteProfile?: string,
+  slice9?: Slice9Insets
 ): CanvasState {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -49,6 +70,7 @@ export function newCanvas(
       `A palette can have at most ${MAX_COLORS} entries (one symbol each), got ${validated.length}.`
     );
   }
+  const validSlice9 = slice9 ? validateSlice9(slice9, width, height) : undefined;
   return {
     name: trimmed,
     width,
@@ -56,6 +78,7 @@ export function newCanvas(
     pixels: Array.from({ length: height }, () => Array<number>(width).fill(0)),
     palette: validated,
     ...(paletteProfile ? { paletteProfile } : {}),
+    ...(validSlice9 ? { slice9: validSlice9 } : {}),
   };
 }
 
@@ -64,6 +87,7 @@ export function cloneCanvas(c: CanvasState): CanvasState {
     ...c,
     pixels: c.pixels.map((row) => [...row]),
     palette: [...c.palette],
+    ...(c.slice9 ? { slice9: [...c.slice9] as Slice9Insets } : {}),
   };
 }
 
@@ -75,6 +99,7 @@ export function toSpriteFile(c: CanvasState): SpriteFile {
     width: c.width,
     height: c.height,
     ...(c.paletteProfile ? { paletteProfile: c.paletteProfile } : {}),
+    ...(c.slice9 ? { slice9: [...c.slice9] as Slice9Insets } : {}),
     palette: c.palette,
     rows: c.pixels.map((row) => row.map((i) => SYMBOLS[i]).join("")),
   };
@@ -106,7 +131,8 @@ export function parseSprite(text: string, label = "sprite"): CanvasState {
     width,
     height,
     f.palette,
-    f.paletteProfile
+    f.paletteProfile,
+    f.slice9
   );
   if (f.rows.length !== height) {
     throw new Error(`${label}: expected ${height} rows, found ${f.rows.length}.`);

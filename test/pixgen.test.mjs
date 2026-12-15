@@ -132,6 +132,44 @@ describe("A6 shapes and A1 trimming", () => {
     assert.equal(ops.replaceColor(c, 1, 3), 9);
     assert.throws(() => ops.outline(c, 0), /can't be transparent/);
   });
+
+  it("rounded_rect, dither, shift, blit, sel_outline, bevel, drop_shadow, slice9, lint", () => {
+    const c = newCanvas("panel", 8, 8, PAL, undefined, [2, 2, 2, 2]);
+    assert.deepEqual(c.slice9, [2, 2, 2, 2]);
+    ops.roundedRect(c, 0, 0, 8, 8, 2, 2);
+    assert.equal(c.pixels[0][0], 0, "rounded corner cut");
+    assert.equal(c.pixels[3][3], 2, "center filled");
+    ops.bevel(c, 3, 1);
+    assert.equal(c.pixels[0][3], 3, "top bevel highlight");
+    assert.equal(c.pixels[7][3], 1, "bottom bevel shadow");
+
+    const d = newCanvas("dither", 4, 4, PAL);
+    ops.dither(d, 0, 0, 4, 4, 1, 2, "checker");
+    assert.deepEqual(rows(d).slice(0, 2), ["1212", "2121"]);
+    ops.shift(d, 1, 0);
+    assert.deepEqual(rows(d)[0], ".121");
+
+    const stamp = newCanvas("s", 6, 6, PAL);
+    ops.rect(stamp, 1, 1, 3, 3, 2);
+    ops.selOutline(stamp, { "2": 1 }, 3);
+    assert.equal(stamp.pixels[0][2], 1, "selective outline uses mapped color");
+    ops.dropShadow(stamp, 3, 0, 1);
+    assert.equal(stamp.pixels[5][2], 3, "drop shadow below");
+
+    const dest = newCanvas("dest", 6, 6, PAL);
+    ops.blitCanvas(dest, stamp, 0, 0);
+    assert.deepEqual(dest.pixels, stamp.pixels);
+
+    const rep = ops.lintSprite(newCanvas("empty", 16, 16, PAL));
+    assert.match(rep.warnings[0], /completely empty/);
+
+    const orphan = newCanvas("orphan", 5, 5, PAL);
+    ops.setPixels(orphan, [[2, 2, 1]]);
+    assert.equal(ops.lintSprite(orphan).orphanPixels.length, 1);
+
+    const prevPng = PNG.sync.read(renderScaled(c, { scale: 4, showSlice9: true }));
+    assert.equal(prevPng.width, 32);
+  });
 });
 
 describe("A4 rendering", () => {
@@ -301,8 +339,8 @@ describe("MCP stdio server end-to-end", () => {
       await client.connect(transport);
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
       assert.deepEqual(names, [
-        "create_sprite", "draw", "export_png", "export_to_defold", "fill_rect", "get_ascii_preview", "import_png",
-        "load_palette_profile", "preview", "render_sheet", "set_palette", "set_pixels", "undo",
+        "create_sprite", "draw", "export_png", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview", "import_png",
+        "lint_sprite", "load_palette_profile", "preview", "render_sheet", "set_palette", "set_pixels", "set_slice9", "undo",
       ]);
 
       const created = await call("create_sprite", { path: "src/potion.pxdef.json", paletteProfile: "palette.json" });
@@ -355,6 +393,36 @@ describe("MCP stdio server end-to-end", () => {
       assert.match(imported.content[0].text, /every pixel matched/);
       const copy = JSON.parse(await fs.readFile(path.join(root, "src/copy.pxdef.json"), "utf8"));
       assert.deepEqual(copy.rows, JSON.parse(saved).rows);
+
+      // New Phase-1 tools: slice9, rounded_rect, bevel, sel_outline, lint_sprite, export_variants, blit
+      const btn = await call("create_sprite", {
+        path: "src/btn.pxdef.json",
+        width: 12,
+        height: 12,
+        paletteProfile: "palette.json",
+        slice9: [3, 3, 3, 3],
+      });
+      assert.ok(!btn.isError, btn.content[0].text);
+      const btnDraw = await call("draw", {
+        path: "src/btn.pxdef.json",
+        steps: [
+          { op: "rounded_rect", x: 0, y: 0, width: 12, height: 12, radius: 2, color: 2 },
+          { op: "bevel", highlight: 3, shadow: 1 },
+        ],
+      });
+      assert.ok(!btnDraw.isError, btnDraw.content[0].text);
+
+      const lintRes = await call("lint_sprite", { path: "src/btn.pxdef.json" });
+      assert.ok(!lintRes.isError);
+      assert.match(lintRes.content[0].text, /Lint 'btn' \(12x12\)/);
+
+      const varRes = await call("export_variants", {
+        path: "src/btn.pxdef.json",
+        outputDir: "assets/ui",
+        variants: [{ name: "btn_alt", replaceMap: { "2": 3 } }],
+      });
+      assert.ok(!varRes.isError, varRes.content[0].text);
+      assert.ok((await fs.stat(path.join(root, "assets/ui/btn_alt.png"))).isFile());
     } finally {
       await client.close();
       await fs.rm(root, { recursive: true, force: true });

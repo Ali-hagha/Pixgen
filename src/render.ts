@@ -14,6 +14,8 @@ export interface ScaledOptions {
   /** Background behind transparent pixels: a hex colour, "checker", or undefined for real transparency. */
   background?: string | "checker";
   grayscale?: boolean;
+  /** Draws cyan/magenta 9-slice guide lines when canvas.slice9 is set and scale >= 3. */
+  showSlice9?: boolean;
 }
 
 function gray(c: RGBA): RGBA {
@@ -32,6 +34,7 @@ function put(png: PNG, x: number, y: number, c: RGBA): void {
 const CHECK_A: RGBA = { r: 0x3a, g: 0x3a, b: 0x44, a: 255 };
 const CHECK_B: RGBA = { r: 0x50, g: 0x50, b: 0x5c, a: 255 };
 const GRID: RGBA = { r: 0x00, g: 0x00, b: 0x00, a: 90 };
+const SLICE_GUIDE: RGBA = { r: 0x00, g: 0xe5, b: 0xff, a: 200 };
 
 function blend(under: RGBA, over: RGBA): RGBA {
   const a = over.a / 255;
@@ -75,6 +78,21 @@ export function renderScaled(canvas: CanvasState, o: ScaledOptions = {}): Buffer
   }
   const png = new PNG({ width: canvas.width * scale, height: canvas.height * scale, colorType: 6 });
   drawInto(png, canvas, 0, 0, { ...o, scale });
+  if (o.showSlice9 && canvas.slice9 && scale >= 3) {
+    const [left, top, right, bottom] = canvas.slice9;
+    const xLines = [left * scale, (canvas.width - right) * scale - 1];
+    const yLines = [top * scale, (canvas.height - bottom) * scale - 1];
+    for (const gx of xLines) {
+      if (gx >= 0 && gx < png.width) {
+        for (let y = 0; y < png.height; y++) put(png, gx, y, o.grayscale ? gray(SLICE_GUIDE) : SLICE_GUIDE);
+      }
+    }
+    for (const gy of yLines) {
+      if (gy >= 0 && gy < png.height) {
+        for (let x = 0; x < png.width; x++) put(png, x, gy, o.grayscale ? gray(SLICE_GUIDE) : SLICE_GUIDE);
+      }
+    }
+  }
   return PNG.sync.write(png);
 }
 

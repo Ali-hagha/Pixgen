@@ -5,6 +5,8 @@ export interface RGBA {
   a: number;
 }
 
+export type Slice9Insets = [left: number, top: number, right: number, bottom: number];
+
 export interface CanvasState {
   name: string;
   width: number;
@@ -15,6 +17,8 @@ export interface CanvasState {
   palette: string[];
   /** Palette file this sprite's colours come from (path as given), if any. Export checks against it. */
   paletteProfile?: string;
+  /** Optional 9-slice insets [left, top, right, bottom] in native sprite pixels for Defold GUI panels/buttons. */
+  slice9?: Slice9Insets;
 }
 
 export type PixelTuple = [x: number, y: number, colorIndex: number];

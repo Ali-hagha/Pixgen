@@ -1,3 +1,4 @@
+import { parseHexColor } from "./palette.js";
 import type { CanvasState, PixelTuple } from "./types.js";
 
 /**
@@ -260,37 +261,372 @@ export function clear(c: CanvasState): number {
   return c.width * c.height;
 }
 
+/** Checks if (px, py) lies inside a rounded rectangle of bounds (x, y, w, h) with corner radius r. */
+function inRoundedRect(px: number, py: number, x: number, y: number, w: number, h: number, r: number): boolean {
+  if (px < x || py < y || px >= x + w || py >= y + h) return false;
+  if (r <= 0) return true;
+  const rx = Math.min(r, Math.floor(w / 2));
+  const ry = Math.min(r, Math.floor(h / 2));
+  const rr = Math.min(rx, ry);
+  if (rr <= 0) return true;
+  // Determine if pixel is in one of the 4 corner squares of size rr x rr
+  const left = px < x + rr;
+  const right = px >= x + w - rr;
+  const top = py < y + rr;
+  const bottom = py >= y + h - rr;
+  if (!(left || right) || !(top || bottom)) return true;
+  const cx = left ? x + rr : x + w - rr;
+  const cy = top ? y + rr : y + h - rr;
+  const dx = px + 0.5 - cx;
+  const dy = py + 0.5 - cy;
+  return dx * dx + dy * dy <= rr * rr - 0.6;
+}
+
+/** Filled or 1-pixel bordered rounded rectangle, trimmed at the canvas edge. */
+export function roundedRect(
+  c: CanvasState,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  ci: number,
+  filled = true
+): number {
+  [["x", x], ["y", y], ["width", w], ["height", h], ["radius", radius]].forEach(([l, n]) =>
+    assertInt(l as string, n as number)
+  );
+  if (w < 1 || h < 1) throw new Error(`Rounded rectangle size must be at least 1x1, got ${w}x${h}.`);
+  if (radius < 0) throw new Error(`radius must be non-negative, got ${radius}.`);
+  assertColor(c, ci);
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      if (!inRoundedRect(xx, yy, x, y, w, h, radius)) continue;
+      if (filled) {
+        n += plot(c, xx, yy, ci);
+      } else {
+        const edge =
+          !inRoundedRect(xx - 1, yy, x, y, w, h, radius) ||
+          !inRoundedRect(xx + 1, yy, x, y, w, h, radius) ||
+          !inRoundedRect(xx, yy - 1, x, y, w, h, radius) ||
+          !inRoundedRect(xx, yy + 1, x, y, w, h, radius);
+        if (edge) n += plot(c, xx, yy, ci);
+      }
+    }
+  }
+  return n;
+}
+
+/** 2-color checker or ordered 2x2 Bayer pattern inside a rectangle (optionally only over already-colored pixels). */
+export function dither(
+  c: CanvasState,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colorA: number,
+  colorB: number,
+  pattern: "checker" | "bayer25" | "bayer75" = "checker",
+  onlyNonZero = false
+): number {
+  [["x", x], ["y", y], ["width", w], ["height", h]].forEach(([l, n]) => assertInt(l as string, n as number));
+  if (w < 1 || h < 1) throw new Error(`Dither region must be at least 1x1, got ${w}x${h}.`);
+  assertColor(c, colorA);
+  assertColor(c, colorB);
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      if (!inside(c, xx, yy)) continue;
+      if (onlyNonZero && c.pixels[yy][xx] === 0) continue;
+      const mx = ((xx % 2) + 2) % 2;
+      const my = ((yy % 2) + 2) % 2;
+      let useB = false;
+      if (pattern === "checker") useB = (mx + my) % 2 === 1;
+      else if (pattern === "bayer25") useB = mx === 1 && my === 1;
+      else useB = !(mx === 0 && my === 0);
+      c.pixels[yy][xx] = useB ? colorB : colorA;
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Shifts every pixel by (dx, dy), clipping at edges or wrapping modulo dimensions when wrap=true. */
+export function shift(c: CanvasState, dx: number, dy: number, wrap = false): number {
+  assertInt("dx", dx);
+  assertInt("dy", dy);
+  const src = c.pixels.map((r) => [...r]);
+  for (const row of c.pixels) row.fill(0);
+  let n = 0;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const ci = src[y][x];
+      if (ci === 0) continue;
+      let nx = x + dx;
+      let ny = y + dy;
+      if (wrap) {
+        nx = ((nx % c.width) + c.width) % c.width;
+        ny = ((ny % c.height) + c.height) % c.height;
+      }
+      if (inside(c, nx, ny)) {
+        c.pixels[ny][nx] = ci;
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+/** Copies pixels from src canvas (sub-region sx, sy, sw, sh) onto dest at (destX, destY). */
+export function blitCanvas(
+  dest: CanvasState,
+  src: CanvasState,
+  destX = 0,
+  destY = 0,
+  sx = 0,
+  sy = 0,
+  sw?: number,
+  sh?: number,
+  skipZero = true
+): number {
+  const copyW = sw ?? src.width - sx;
+  const copyH = sh ?? src.height - sy;
+  [
+    ["x", destX],
+    ["y", destY],
+    ["sx", sx],
+    ["sy", sy],
+    ["width", copyW],
+    ["height", copyH],
+  ].forEach(([l, n]) => assertInt(l as string, n as number));
+  if (copyW < 1 || copyH < 1) throw new Error(`Blit region must be at least 1x1, got ${copyW}x${copyH}.`);
+  let n = 0;
+  for (let row = 0; row < copyH; row++) {
+    const srcY = sy + row;
+    if (srcY < 0 || srcY >= src.height) continue;
+    for (let col = 0; col < copyW; col++) {
+      const srcX = sx + col;
+      if (srcX < 0 || srcX >= src.width) continue;
+      const ci = src.pixels[srcY][srcX];
+      if (skipZero && ci === 0) continue;
+      assertColor(dest, ci);
+      n += plot(dest, destX + col, destY + row, ci);
+    }
+  }
+  return n;
+}
+
+/**
+ * Selective outline: places a 1-pixel border on transparent pixels adjacent to coloured pixels, choosing
+ * map[neighborColor] ?? fallbackColor. Priority goes to orthogonal neighbors before diagonals.
+ */
+export function selOutline(
+  c: CanvasState,
+  map: Record<string, number>,
+  fallbackColor: number,
+  corners = false
+): number {
+  assertColor(c, fallbackColor);
+  for (const v of Object.values(map)) {
+    assertColor(c, v);
+    if (v === 0) throw new Error("Selective outline target cannot be transparent (index 0).");
+  }
+  const ortho: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const diag: Array<[number, number]> = corners ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : [];
+  const writes: Array<[number, number, number]> = [];
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      if (c.pixels[y][x] !== 0) continue;
+      let hitNeighbor = 0;
+      for (const [dx, dy] of ortho) {
+        if (inside(c, x + dx, y + dy) && c.pixels[y + dy][x + dx] !== 0) {
+          hitNeighbor = c.pixels[y + dy][x + dx];
+          break;
+        }
+      }
+      if (!hitNeighbor) {
+        for (const [dx, dy] of diag) {
+          if (inside(c, x + dx, y + dy) && c.pixels[y + dy][x + dx] !== 0) {
+            hitNeighbor = c.pixels[y + dy][x + dx];
+            break;
+          }
+        }
+      }
+      if (!hitNeighbor) continue;
+      const outColor = map[String(hitNeighbor)] ?? fallbackColor;
+      if (outColor !== 0) writes.push([x, y, outColor]);
+    }
+  }
+  for (const [x, y, ci] of writes) c.pixels[y][x] = ci;
+  return writes.length;
+}
+
+/** Adds 1px top-left inner highlight and bottom-right inner shadow along opaque edges (or a specific color index). */
+export function bevel(c: CanvasState, highlightColor: number, shadowColor: number, onlyIndex?: number): number {
+  assertColor(c, highlightColor);
+  assertColor(c, shadowColor);
+  if (onlyIndex !== undefined) assertColor(c, onlyIndex);
+  const isTarget = (x: number, y: number) =>
+    inside(c, x, y) && (onlyIndex !== undefined ? c.pixels[y][x] === onlyIndex : c.pixels[y][x] !== 0);
+  const writes: Array<[number, number, number]> = [];
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      if (!isTarget(x, y)) continue;
+      const emptyTopLeft = !isTarget(x, y - 1) || !isTarget(x - 1, y);
+      const emptyBotRight = !isTarget(x, y + 1) || !isTarget(x + 1, y);
+      if (emptyBotRight && shadowColor !== 0) writes.push([x, y, shadowColor]);
+      else if (emptyTopLeft && highlightColor !== 0) writes.push([x, y, highlightColor]);
+    }
+  }
+  for (const [x, y, ci] of writes) c.pixels[y][x] = ci;
+  return writes.length;
+}
+
+/** Places a drop-shadow pixel at (x + dx, y + dy) on transparent pixels beneath opaque pixels. */
+export function dropShadow(c: CanvasState, shadowColor: number, dx = 0, dy = 1): number {
+  assertColor(c, shadowColor);
+  if (shadowColor === 0) throw new Error("shadowColor cannot be transparent (index 0).");
+  assertInt("dx", dx);
+  assertInt("dy", dy);
+  const writes: Array<[number, number]> = [];
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      if (c.pixels[y][x] === 0) continue;
+      const sx = x + dx;
+      const sy = y + dy;
+      if (inside(c, sx, sy) && c.pixels[sy][sx] === 0) writes.push([sx, sy]);
+    }
+  }
+  for (const [x, y] of writes) c.pixels[y][x] = shadowColor;
+  return writes.length;
+}
+
+export interface SpriteLintReport {
+  orphanPixels: Array<[number, number]>;
+  colorsUsed: number;
+  opaquePixels: number;
+  fillRatio: number;
+  bounds: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } | null;
+  luminanceSpread: number;
+  warnings: string[];
+}
+
+/** Inspects a sprite for orphan 1px noise, margin/fill ratio, palette count, and contrast spread. */
+export function lintSprite(c: CanvasState): SpriteLintReport {
+  const orphanPixels: Array<[number, number]> = [];
+  const used = new Set<number>();
+  let minX = c.width;
+  let minY = c.height;
+  let maxX = -1;
+  let maxY = -1;
+  let opaquePixels = 0;
+
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const ci = c.pixels[y][x];
+      if (ci === 0) continue;
+      opaquePixels++;
+      used.add(ci);
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+
+      const hasNeighbor = [
+        [1, 0], [-1, 0], [0, 1], [0, -1],
+        [1, 1], [1, -1], [-1, 1], [-1, -1],
+      ].some(([dx, dy]) => inside(c, x + dx, y + dy) && c.pixels[y + dy][x + dx] !== 0);
+      if (!hasNeighbor) orphanPixels.push([x, y]);
+    }
+  }
+
+  let minLum = 255;
+  let maxLum = 0;
+  for (const ci of used) {
+    const { r, g, b } = parseHexColor(c.palette[ci]).rgba;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (lum < minLum) minLum = lum;
+    if (lum > maxLum) maxLum = lum;
+  }
+
+  const bounds =
+    maxX >= minX
+      ? { minX, minY, maxX, maxY, width: maxX - minX + 1, height: maxY - minY + 1 }
+      : null;
+  const fillRatio = opaquePixels / (c.width * c.height);
+  const luminanceSpread = used.size > 0 ? Math.round(maxLum - minLum) : 0;
+  const warnings: string[] = [];
+
+  if (opaquePixels === 0) warnings.push("Sprite is completely empty.");
+  if (orphanPixels.length > 0) {
+    warnings.push(`${orphanPixels.length} isolated 1px orphan pixel(s): ${orphanPixels.slice(0, 4).map(([x, y]) => `(${x},${y})`).join(", ")}`);
+  }
+  if (used.size > 0 && used.size < 3 && c.width >= 16) {
+    warnings.push(`Only ${used.size} colour(s) used; consider adding highlight/shadow shading.`);
+  }
+  if (used.size >= 2 && luminanceSpread < 35) {
+    warnings.push(`Low luminance contrast spread (${luminanceSpread}/255); sprite may look flat in greyscale.`);
+  }
+
+  return { orphanPixels, colorsUsed: used.size, opaquePixels, fillRatio, bounds, luminanceSpread, warnings };
+}
+
 /** One step of a `draw` call. */
 export type DrawStep =
   | { op: "pixels"; pixels: PixelTuple[] }
   | { op: "rect"; x: number; y: number; width: number; height: number; color: number; filled?: boolean }
+  | { op: "rounded_rect"; x: number; y: number; width: number; height: number; radius: number; color: number; filled?: boolean }
   | { op: "line"; x1: number; y1: number; x2: number; y2: number; color: number }
   | { op: "ellipse"; x: number; y: number; width: number; height: number; color: number; filled?: boolean }
   | { op: "fill"; x: number; y: number; color: number }
+  | { op: "dither"; x: number; y: number; width: number; height: number; colorA: number; colorB: number; pattern?: "checker" | "bayer25" | "bayer75"; onlyNonZero?: boolean }
+  | { op: "shift"; dx: number; dy: number; wrap?: boolean }
+  | { op: "blit"; src: string; x?: number; y?: number; sx?: number; sy?: number; width?: number; height?: number; skipZero?: boolean }
   | { op: "mirror_x"; from?: "left" | "right" }
   | { op: "mirror_y"; from?: "top" | "bottom" }
   | { op: "outline"; color: number; corners?: boolean }
+  | { op: "sel_outline"; map: Record<string, number>; fallbackColor: number; corners?: boolean }
+  | { op: "bevel"; highlight: number; shadow: number; onlyIndex?: number }
+  | { op: "drop_shadow"; color: number; dx?: number; dy?: number }
   | { op: "replace"; from: number; to: number }
   | { op: "clear" };
 
-export function applyStep(c: CanvasState, s: DrawStep): number {
+export function applyStep(c: CanvasState, s: DrawStep, resolvedSources?: Map<string, CanvasState>): number {
   switch (s.op) {
     case "pixels":
       return setPixels(c, s.pixels);
     case "rect":
       return rect(c, s.x, s.y, s.width, s.height, s.color, s.filled ?? true);
+    case "rounded_rect":
+      return roundedRect(c, s.x, s.y, s.width, s.height, s.radius, s.color, s.filled ?? true);
     case "line":
       return line(c, s.x1, s.y1, s.x2, s.y2, s.color);
     case "ellipse":
       return ellipse(c, s.x, s.y, s.width, s.height, s.color, s.filled ?? true);
     case "fill":
       return floodFill(c, s.x, s.y, s.color);
+    case "dither":
+      return dither(c, s.x, s.y, s.width, s.height, s.colorA, s.colorB, s.pattern ?? "checker", s.onlyNonZero ?? false);
+    case "shift":
+      return shift(c, s.dx, s.dy, s.wrap ?? false);
+    case "blit": {
+      const src = resolvedSources?.get(s.src);
+      if (!src) throw new Error(`Blit source '${s.src}' was not preloaded.`);
+      return blitCanvas(c, src, s.x ?? 0, s.y ?? 0, s.sx ?? 0, s.sy ?? 0, s.width, s.height, s.skipZero ?? true);
+    }
     case "mirror_x":
       return mirrorX(c, s.from ?? "left");
     case "mirror_y":
       return mirrorY(c, s.from ?? "top");
     case "outline":
       return outline(c, s.color, s.corners ?? false);
+    case "sel_outline":
+      return selOutline(c, s.map, s.fallbackColor, s.corners ?? false);
+    case "bevel":
+      return bevel(c, s.highlight, s.shadow, s.onlyIndex);
+    case "drop_shadow":
+      return dropShadow(c, s.color, s.dx ?? 0, s.dy ?? 1);
     case "replace":
       return replaceColor(c, s.from, s.to);
     case "clear":

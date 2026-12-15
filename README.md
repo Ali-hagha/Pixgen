@@ -28,17 +28,20 @@ the working directory and writes aren't limited.
 
 | Tool | What it does |
 |---|---|
-| `create_sprite` | New sprite file (default 16x16, max 128x128) from a palette file or a hex list; won't replace a file unless `overwrite` |
+| `create_sprite` | New sprite file (default 16x16, max 128x128, optional `slice9`) from a palette file or a hex list; won't replace a file unless `overwrite` |
+| `set_slice9` | Set or clear 9-slice insets `[left, top, right, bottom]` for UI panels/buttons |
 | `set_palette` | Swap a sprite's palette |
 | `set_pixels` | `[[x, y, colorIndex], ...]`; every pixel must be on the canvas |
 | `fill_rect` | Filled rectangle, trimmed at the edge |
-| `draw` | Many steps in one call; if any step fails nothing changes. Steps: `pixels`, `rect` (filled or border), `line`, `ellipse` (filled or one-pixel outline; a square box gives a circle), `fill` (flood fill), `mirror_x`, `mirror_y`, `outline` (border around everything coloured), `replace`, `clear` |
+| `draw` | Many steps in one call; if any step fails nothing changes. Steps: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit`, `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `replace`, `clear` |
 | `undo` | Back to the version before the last change (20 steps, while the server runs) |
 | `get_ascii_preview` | Text view with rulers |
-| `preview` | The sprite as an image in the tool result, zoomed with a grid (checkerboard or a background colour, optional greyscale) |
+| `preview` | The sprite as an image in the tool result, zoomed with a grid (checkerboard or a background colour, optional greyscale and 9-slice guides) |
 | `render_sheet` | Many sprites side by side on the game's tile colour, as an image (and a PNG file if `outPath` is given) |
+| `lint_sprite` | Check a sprite for 1px orphan pixels, fill ratio, bounding box, colour count, and luminance contrast |
 | `load_palette_profile` | Show a palette file with each colour's index |
 | `export_png` | Just `<name>.png` at 1x |
+| `export_variants` | Export colour-swapped variants (e.g. button/panel states) from one template sprite |
 | `export_to_defold` | `<name>.png` and a one-image `<name>.atlas` (`extrude_borders: 2`); checks `[graphics]` filtering is `nearest`; never overwrites an atlas Pixgen didn't write |
 | `import_png` | PNG back to a sprite file, snapping each pixel to the nearest palette colour |
 

@@ -1,8 +1,9 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { colorCounts } from "./ops.js";
+import { colorCounts, replaceColor } from "./ops.js";
 import type { PaletteProfile } from "./palette.js";
 import { renderPngBuffer } from "./render.js";
+import { cloneCanvas } from "./sprite.js";
 import type { Workspace } from "./workspace.js";
 import type { CanvasState, DefoldProjectCheckResult, ExportResult } from "./types.js";
 
@@ -159,4 +160,61 @@ export async function exportToDefold(
     await ws.writeFile(atlasPath, generateAtlasContent(atlasImageResourcePath));
   }
   return { pngPath, atlasPath, atlasImageResourcePath, atlasWritten, projectCheck, warnings };
+}
+
+export interface VariantSpec {
+  name: string;
+  /** Maps source colour index (string key) -> target colour index. */
+  replaceMap: Record<string, number>;
+  /** Optional directory for saving variant .pxdef.json sources alongside PNGs. */
+  sourceDir?: string;
+}
+
+/**
+ * Exports one or more colour-swapped variants from a template sprite into outputDir (and optionally saves
+ * their .pxdef.json files into sourceDir so atlases/sources stay in sync).
+ */
+export async function exportVariants(
+  ws: Workspace,
+  template: CanvasState,
+  outputDir: string,
+  variants: VariantSpec[],
+  profile?: PaletteProfile
+): Promise<Array<{ name: string; pngPath: string; sourcePath?: string }>> {
+  const results: Array<{ name: string; pngPath: string; sourcePath?: string }> = [];
+  for (const v of variants) {
+    const work = cloneCanvas(template);
+    work.name = checkName(v.name);
+    // Apply swaps via snapshot lookup so chained swaps (e.g. 2->3, 3->4) don't collide
+    const mapping = new Map<number, number>();
+    for (const [k, to] of Object.entries(v.replaceMap)) {
+      const from = Number(k);
+      if (!Number.isInteger(from) || from < 0 || from >= work.palette.length) {
+        throw new Error(`Variant '${v.name}': invalid source colorIndex ${k}.`);
+      }
+      if (!Number.isInteger(to) || to < 0 || to >= work.palette.length) {
+        throw new Error(`Variant '${v.name}': invalid target colorIndex ${to}.`);
+      }
+      mapping.set(from, to);
+    }
+    if (mapping.size > 0) {
+      for (let y = 0; y < work.height; y++) {
+        for (let x = 0; x < work.width; x++) {
+          const next = mapping.get(work.pixels[y][x]);
+          if (next !== undefined) work.pixels[y][x] = next;
+        }
+      }
+    } else {
+      // keep replaceColor imported/used cleanly for single swaps if needed
+      replaceColor(work, 0, 0);
+    }
+    if (profile) checkAgainstProfile(work, profile);
+    const pngPath = await exportPng(ws, work, outputDir, work.name);
+    let sourcePath: string | undefined;
+    if (v.sourceDir) {
+      sourcePath = await ws.saveSprite(path.join(v.sourceDir, `${work.name}.pxdef.json`), work);
+    }
+    results.push({ name: work.name, pngPath, sourcePath });
+  }
+  return results;
 }
