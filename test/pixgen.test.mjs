@@ -55,6 +55,28 @@ describe("Palette validation", () => {
   });
 });
 
+describe("UI panels and pixmaps", () => {
+  const style = { fill: 2, outline: 1, highlight: 3, shadow: 1 };
+  it("panel draws a stepped outline, top-left highlight and a bottom shadow of the given depth", () => {
+    const c = newCanvas("p", 7, 7, ["#00000000", "#111", "#222", "#333", "#444"]);
+    ops.panel(c, 0, 0, 7, 7, { ...style, shadow: 4, bottom: 2 });
+    assert.deepEqual(rows(c), [".11111.", "1333331", "1322241", "1322241", "1444441", "1444441", ".11111."]);
+    ops.clear(c);
+    ops.panel(c, 0, 0, 7, 7, { ...style, shadow: 4, bottom: 0 });
+    assert.deepEqual(rows(c).slice(4), ["1322221", "1322221", ".11111."]);
+  });
+  it("panel refuses sizes its layers don't fit in", () => {
+    assert.throws(() => ops.panel(newCanvas("p", 8, 8, PAL), 0, 0, 5, 5, { ...style, bottom: 2 }), /too small/);
+  });
+  it("pixmap stamps text rows and rejects unknown characters and pixels off the canvas", () => {
+    const c = newCanvas("p", 3, 2, PAL);
+    assert.equal(ops.pixmap(c, 0, 0, ["a.b", " a"], { a: 1, b: 2 }), 3);
+    assert.deepEqual(rows(c), ["1.2", ".1."]);
+    assert.throws(() => ops.pixmap(c, 0, 0, ["z"], { a: 1 }), /not in key/);
+    assert.throws(() => ops.pixmap(c, 2, 0, ["aa"], { a: 1 }), /out of bounds/);
+  });
+});
+
 describe("A2 sprite files", () => {
   it("round-trip through a diff-friendly file and reject malformed ones", () => {
     const c = newCanvas("cup", 4, 3, PAL, "art/palette.json");

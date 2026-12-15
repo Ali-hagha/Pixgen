@@ -483,6 +483,73 @@ export function bevel(c: CanvasState, highlightColor: number, shadowColor: numbe
   return writes.length;
 }
 
+export interface PanelStyle {
+  fill: number;
+  outline: number;
+  highlight: number;
+  shadow: number;
+  /** Thickness of the bottom shadow (default 1). 0 leaves it out, e.g. for a pressed button. */
+  bottom?: number;
+  /** Pixels cut from each corner, in steps (default 1). */
+  cut?: number;
+}
+
+/**
+ * Pixel-art UI panel, from the outside in: a 1-pixel outline with stepped corners, a highlight on the top and left, a
+ * shadow on the right and bottom, then the fill. Swap highlight and shadow for a recessed slot.
+ */
+export function panel(c: CanvasState, x: number, y: number, w: number, h: number, style: PanelStyle): number {
+  const { fill, outline: edge, highlight, shadow, bottom = 1, cut = 1 } = style;
+  [["x", x], ["y", y], ["width", w], ["height", h], ["bottom", bottom], ["cut", cut]].forEach(([l, n]) =>
+    assertInt(l as string, n as number)
+  );
+  if (bottom < 0 || cut < 0) throw new Error("bottom and cut must be non-negative.");
+  if (w < 2 * cut + 3 || h < 2 * cut + 3 + bottom) {
+    throw new Error(`Panel ${w}x${h} is too small for cut ${cut} and bottom ${bottom}.`);
+  }
+  [fill, edge, highlight, shadow].forEach((ci) => assertColor(c, ci));
+  // Distance in from the nearest corner, stepped: a pixel is inside when it clears the cut on one axis or the other
+  const inPanel = (px: number, py: number) => {
+    const ix = Math.min(px - x, x + w - 1 - px);
+    const iy = Math.min(py - y, y + h - 1 - py);
+    return ix >= 0 && iy >= 0 && ix + iy >= cut;
+  };
+  let n = 0;
+  for (let py = y; py < y + h; py++) {
+    for (let px = x; px < x + w; px++) {
+      if (!inPanel(px, py)) continue;
+      const border = !inPanel(px - 1, py) || !inPanel(px + 1, py) || !inPanel(px, py - 1) || !inPanel(px, py + 1);
+      let ci = fill;
+      if (border) ci = edge;
+      else if (py >= y + h - 1 - bottom) ci = shadow;
+      else if (py === y + 1 || px === x + 1) ci = highlight;
+      else if (px === x + w - 2 && bottom > 0) ci = shadow;
+      n += plot(c, px, py, ci);
+    }
+  }
+  return n;
+}
+
+/** Stamps pixels written as text: one string per row, one character per pixel, looked up in key ('.' and ' ' skip). */
+export function pixmap(c: CanvasState, x: number, y: number, rows: string[], key: Record<string, number>): number {
+  assertInt("x", x);
+  assertInt("y", y);
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error("rows must be a non-empty array of strings.");
+  for (const [ch, ci] of Object.entries(key)) {
+    if (ch.length !== 1 || ch === "." || ch === " ") throw new Error(`key '${ch}' must be one character, not '.' or ' '.`);
+    assertColor(c, ci);
+  }
+  const pixels: PixelTuple[] = [];
+  rows.forEach((row, dy) =>
+    [...row].forEach((ch, dx) => {
+      if (ch === "." || ch === " ") return;
+      if (!Object.prototype.hasOwnProperty.call(key, ch)) throw new Error(`row ${dy}: '${ch}' is not in key.`);
+      pixels.push([x + dx, y + dy, key[ch]]);
+    })
+  );
+  return setPixels(c, pixels);
+}
+
 /** Places a drop-shadow pixel at (x + dx, y + dy) on transparent pixels beneath opaque pixels. */
 export function dropShadow(c: CanvasState, shadowColor: number, dx = 0, dy = 1): number {
   assertColor(c, shadowColor);
@@ -589,6 +656,8 @@ export type DrawStep =
   | { op: "sel_outline"; map: Record<string, number>; fallbackColor: number; corners?: boolean }
   | { op: "bevel"; highlight: number; shadow: number; onlyIndex?: number }
   | { op: "drop_shadow"; color: number; dx?: number; dy?: number }
+  | ({ op: "panel"; x: number; y: number; width: number; height: number } & PanelStyle)
+  | { op: "pixmap"; x?: number; y?: number; rows: string[]; key: Record<string, number> }
   | { op: "replace"; from: number; to: number }
   | { op: "clear" };
 
@@ -627,6 +696,10 @@ export function applyStep(c: CanvasState, s: DrawStep, resolvedSources?: Map<str
       return bevel(c, s.highlight, s.shadow, s.onlyIndex);
     case "drop_shadow":
       return dropShadow(c, s.color, s.dx ?? 0, s.dy ?? 1);
+    case "panel":
+      return panel(c, s.x, s.y, s.width, s.height, s);
+    case "pixmap":
+      return pixmap(c, s.x ?? 0, s.y ?? 0, s.rows, s.key);
     case "replace":
       return replaceColor(c, s.from, s.to);
     case "clear":

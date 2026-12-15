@@ -120,6 +120,19 @@ const stepSchema = z.discriminatedUnion("op", [
     dx: int().optional(),
     dy: int().optional(),
   }),
+  z.object({
+    op: z.literal("panel"),
+    x: int(), y: int(), width: int().min(3), height: int().min(3),
+    fill: color(), outline: color(), highlight: color(), shadow: color(),
+    bottom: int().min(0).optional().describe("Thickness of the bottom shadow (default 1; 0 = pressed)"),
+    cut: int().min(0).optional().describe("Pixels cut from each corner, in steps (default 1)"),
+  }),
+  z.object({
+    op: z.literal("pixmap"),
+    x: int().optional(), y: int().optional(),
+    rows: z.array(z.string()).min(1).describe("One string per row, one character per pixel ('.' or ' ' = skip)"),
+    key: z.record(z.string(), color()).describe("Character -> colour index"),
+  }),
   z.object({ op: z.literal("replace"), from: color(), to: color() }),
   z.object({ op: z.literal("clear") }),
 ]);
@@ -267,7 +280,7 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
       description:
         "Apply several drawing steps in one call, in order. If any step fails, nothing changes. Steps: " +
         "pixels, rect, rounded_rect, line, ellipse, fill, dither, shift, blit, mirror_x, mirror_y, outline, " +
-        "sel_outline, bevel, drop_shadow, replace, clear. Shapes are trimmed at the canvas edge.",
+        "sel_outline, bevel, drop_shadow, panel, pixmap, replace, clear. Shapes are trimmed at the canvas edge.",
       inputSchema: { path: pathArg, steps: z.array(stepSchema).min(1).max(200) },
     },
     safe(async (a) => {

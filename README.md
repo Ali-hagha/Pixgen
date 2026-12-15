@@ -33,7 +33,7 @@ the working directory and writes aren't limited.
 | `set_palette` | Swap a sprite's palette |
 | `set_pixels` | `[[x, y, colorIndex], ...]`; every pixel must be on the canvas |
 | `fill_rect` | Filled rectangle, trimmed at the edge |
-| `draw` | Many steps in one call; if any step fails nothing changes. Steps: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit`, `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `replace`, `clear` |
+| `draw` | Many steps in one call; if any step fails nothing changes. Steps: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit`, `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `panel` (stepped-corner, bevelled 9-slice), `pixmap` (pixels as text rows), `replace`, `clear` |
 | `undo` | Back to the version before the last change (20 steps, while the server runs) |
 | `get_ascii_preview` | Text view with rulers |
 | `preview` | The sprite as an image in the tool result, zoomed with a grid (checkerboard or a background colour, optional greyscale and 9-slice guides) |
