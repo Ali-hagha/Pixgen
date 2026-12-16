@@ -2,14 +2,34 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { checkAgainstProfile, exportPng, exportToDefold, exportVariants } from "./exporter.js";
+import {
+  checkAgainstProfile,
+  exportDefoldAtlas,
+  exportPng,
+  exportSpritesheet,
+  exportToDefold,
+  exportVariants,
+  type DefoldPlayback,
+  type SpritesheetInputSprite,
+} from "./exporter.js";
 import { importPng } from "./importer.js";
-import { applyStep, colorCounts, lintSprite, rect, setPixels, type DrawStep } from "./ops.js";
-import { DEFAULT_PALETTE } from "./palette.js";
+import {
+  applyStep,
+  colorCounts,
+  cropToContent,
+  lintSprite,
+  rect,
+  resizeCanvas,
+  setPixels,
+  type DrawStep,
+  type ResizeAnchor,
+} from "./ops.js";
+import { DEFAULT_PALETTE, getBuiltinPalette, listBuiltinPalettes, PRESET_PREFIX } from "./palette.js";
 import { renderScaled, renderSheet } from "./render.js";
 import { asciiPreview, cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS, validateSlice9 } from "./sprite.js";
 import type { CanvasState, PixelTuple, Slice9Insets } from "./types.js";
 import { UNDO_DEPTH, Workspace } from "./workspace.js";
+import { PIXGEN_VERSION } from "./version.js";
 
 type ToolResult = {
   content: Array<
@@ -94,6 +114,10 @@ const stepSchema = z.discriminatedUnion("op", [
     sx: int().optional(), sy: int().optional(),
     width: int().min(1).optional(), height: int().min(1).optional(),
     skipZero: z.boolean().optional(),
+    mapColors: z
+      .enum(["index", "nearest"])
+      .optional()
+      .describe("'index' copies raw palette indices (default); 'nearest' maps source colors to closest destination palette colors"),
   }),
   z.object({ op: z.literal("mirror_x"), from: z.enum(["left", "right"]).optional() }),
   z.object({ op: z.literal("mirror_y"), from: z.enum(["top", "bottom"]).optional() }),
@@ -138,7 +162,7 @@ const stepSchema = z.discriminatedUnion("op", [
 ]);
 
 export function createPixgenServer(ws: Workspace = Workspace.discover()): McpServer {
-  const server = new McpServer({ name: "pixgen", version: "2.0.0" });
+  const server = new McpServer({ name: "pixgen", version: PIXGEN_VERSION });
 
   /** Loads a sprite, applies fn to a copy, saves it (with undo), and reports. Nothing changes if fn throws. */
   async function edit(p: string, fn: (c: CanvasState) => string): Promise<ToolResult> {
@@ -149,15 +173,41 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
     return text(`${summary} Saved ${ws.display(abs)}.`);
   }
 
-  async function paletteFor(args: { palette?: string[]; paletteProfile?: string }) {
-    if (args.palette && args.paletteProfile) {
-      throw new Error("Give either palette or paletteProfile, not both.");
+  async function paletteFor(args: { palette?: string[]; paletteProfile?: string; palettePreset?: string }) {
+    const chosen = [
+      args.palette ? "palette/colors" : undefined,
+      args.paletteProfile ? "paletteProfile" : undefined,
+      args.palettePreset ? "palettePreset" : undefined,
+    ].filter((x): x is string => Boolean(x));
+    if (chosen.length > 1) {
+      throw new Error(`Give only one palette source, not both ${chosen.join(" and ")}.`);
+    }
+    if (args.palettePreset) {
+      const profile = getBuiltinPalette(args.palettePreset);
+      return {
+        palette: profile.palette,
+        names: profile.names,
+        profile: `${PRESET_PREFIX}${args.palettePreset}`,
+      };
     }
     if (args.paletteProfile) {
       const profile = await ws.loadPaletteProfile(args.paletteProfile);
       return { palette: profile.palette, names: profile.names, profile: args.paletteProfile };
     }
     return { palette: args.palette ?? DEFAULT_PALETTE, names: undefined, profile: undefined };
+  }
+
+  async function assertWritable(p: string, overwrite: boolean): Promise<string> {
+    const abs = ws.resolveWrite(p);
+    if (!overwrite) {
+      try {
+        await fs.stat(abs);
+        throw new Error(`${ws.display(abs)} already exists. Pass overwrite: true to replace it, or edit it.`);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+    }
+    return abs;
   }
 
   server.registerTool(
@@ -173,21 +223,14 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         height: int().min(1).max(MAX_CANVAS_SIZE).optional().default(16),
         name: z.string().optional().describe("Sprite name (default: the file name)"),
         paletteProfile: z.string().optional().describe("Palette file path, e.g. art/palette.json"),
+        palettePreset: z.string().optional().describe("Built-in starter palette key, e.g. pico8, sweetie16, gameboy, 1bit, default"),
         palette: z.array(z.string()).optional(),
         slice9: slice9Schema.optional(),
         overwrite: z.boolean().optional().default(false),
       },
     },
     safe(async (a) => {
-      const abs = ws.resolveWrite(a.path);
-      if (!a.overwrite) {
-        try {
-          await fs.stat(abs);
-          throw new Error(`${ws.display(abs)} already exists. Pass overwrite: true to replace it, or edit it.`);
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        }
-      }
+      const abs = await assertWritable(a.path, a.overwrite);
       const pal = await paletteFor(a);
       const canvas = newCanvas(
         a.name ?? defaultName(a.path),
@@ -213,11 +256,16 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
       inputSchema: {
         path: pathArg,
         paletteProfile: z.string().optional(),
+        palettePreset: z.string().optional(),
         colors: z.array(z.string()).min(2).optional(),
       },
     },
     safe(async (a) => {
-      const pal = await paletteFor({ palette: a.colors, paletteProfile: a.paletteProfile });
+      const pal = await paletteFor({
+        palette: a.colors,
+        paletteProfile: a.paletteProfile,
+        palettePreset: a.palettePreset,
+      });
       return edit(a.path, (c) => {
         const next = newCanvas(c.name, c.width, c.height, pal.palette, pal.profile);
         let cleared = 0;
@@ -302,6 +350,78 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         });
         return `Applied ${steps.length} step(s): ${parts.join(", ")} pixel(s).`;
       });
+    })
+  );
+
+  server.registerTool(
+    "resize_sprite",
+    {
+      description:
+        "Resize a sprite's canvas in place (1..128 per axis), positioning existing pixels by anchor and clipping overflow (undo works).",
+      inputSchema: {
+        path: pathArg,
+        width: int().min(1).max(MAX_CANVAS_SIZE),
+        height: int().min(1).max(MAX_CANVAS_SIZE),
+        anchor: z
+          .enum(["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"])
+          .optional()
+          .default("top-left"),
+        clearSlice9IfInvalid: z.boolean().optional().default(false),
+      },
+    },
+    safe(async (a) =>
+      edit(a.path, (c) => {
+        const res = resizeCanvas(c, a.width, a.height, a.anchor as ResizeAnchor, {
+          clearSlice9IfInvalid: a.clearSlice9IfInvalid,
+        });
+        const extras: string[] = [];
+        if (res.clippedPixels > 0) extras.push(`${res.clippedPixels} non-transparent pixel(s) clipped`);
+        if (res.clearedSlice9) extras.push("slice9 cleared");
+        return `Resized '${c.name}' from ${res.oldWidth}x${res.oldHeight} to ${c.width}x${c.height} (anchor: ${a.anchor})${extras.length ? `; ${extras.join(", ")}` : ""}.`;
+      })
+    )
+  );
+
+  server.registerTool(
+    "crop_sprite",
+    {
+      description:
+        "Trim transparent borders tightly around a sprite's non-transparent artwork, with optional uniform padding (undo works).",
+      inputSchema: {
+        path: pathArg,
+        padding: int().min(0).optional().default(0),
+      },
+    },
+    safe(async (a) =>
+      edit(a.path, (c) => {
+        const res = cropToContent(c, a.padding);
+        return `Cropped '${c.name}' from ${res.oldWidth}x${res.oldHeight} to ${res.width}x${res.height} (origin was (${res.minX},${res.minY}), padding ${a.padding}).`;
+      })
+    )
+  );
+
+  server.registerTool(
+    "clone_sprite",
+    {
+      description:
+        "Duplicate an existing sprite file to a new path cleanly (great for animation frames or variants), setting name (default: destination filename).",
+      inputSchema: {
+        src: pathArg.describe("Source sprite file to copy"),
+        dest: pathArg.describe("Destination sprite file path"),
+        name: z.string().optional().describe("Optional new sprite name (default: destination filename)"),
+        overwrite: z.boolean().optional().default(false),
+      },
+    },
+    safe(async (a) => {
+      await assertWritable(a.dest, a.overwrite);
+      const srcCanvas = await ws.loadSprite(a.src);
+      const copy = cloneCanvas(srcCanvas);
+      copy.name = (a.name ?? defaultName(a.dest)).trim();
+      if (!copy.name) throw new Error("Sprite name must be a non-empty string.");
+      const savedAbs = await ws.saveSprite(a.dest, copy);
+      return text(
+        `Cloned '${srcCanvas.name}' (${copy.width}x${copy.height}) from ${ws.display(ws.resolveRead(a.src))} to ${ws.display(savedAbs)} as '${copy.name}'.`
+      );
     })
   );
 
@@ -395,16 +515,44 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
   );
 
   server.registerTool(
+    "list_palettes",
+    {
+      description:
+        "List built-in starter palette presets (default, pico8, sweetie16, gameboy, 1bit) with each colour's index, hex value, and name.",
+      inputSchema: {},
+    },
+    safe(async () => {
+      const presets = listBuiltinPalettes();
+      const blocks = presets.map(({ key, profile }) => {
+        const header = `${key} — ${profile.name} (${profile.palette.length} entries, pass palettePreset: "${key}")`;
+        const entries = profile.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${profile.names[i]}`);
+        return [header, ...entries].join("\n");
+      });
+      return text(blocks.join("\n\n"));
+    })
+  );
+
+  server.registerTool(
     "load_palette_profile",
     {
       description:
-        'Show a palette file ({"name", "colors": [{"name", "hex"}, ...]}; index 0 transparent is implicit) with each colour\'s index.',
-      inputSchema: { path: z.string().min(1) },
+        'Show a palette file ({"name", "colors": [{"name", "hex"}, ...]}; index 0 transparent is implicit) or a built-in palettePreset with each colour\'s index.',
+      inputSchema: {
+        path: z.string().min(1).optional(),
+        palettePreset: z.string().optional(),
+      },
     },
     safe(async (a) => {
-      const p = await ws.loadPaletteProfile(a.path);
+      if (a.path && a.palettePreset) {
+        throw new Error("Give either path or palettePreset, not both.");
+      }
+      if (!a.path && !a.palettePreset) {
+        throw new Error("Give either path or palettePreset.");
+      }
+      const p = a.palettePreset ? getBuiltinPalette(a.palettePreset) : await ws.loadPaletteProfile(a.path!);
+      const label = a.palettePreset ? `preset:${a.palettePreset} (${p.name})` : `'${p.name}'`;
       return text(
-        `Palette '${p.name}' (${p.palette.length} entries):\n` +
+        `Palette ${label} (${p.palette.length} entries):\n` +
           p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")
       );
     })
@@ -414,6 +562,32 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
     const c = await ws.loadSprite(p);
     if (c.paletteProfile) checkAgainstProfile(c, await ws.loadPaletteProfile(c.paletteProfile));
     return c;
+  }
+
+  async function loadSpriteInput(p: string): Promise<SpritesheetInputSprite> {
+    const canvas = await loadForExport(p);
+    const absPath = ws.resolveRead(p);
+    return { inputPath: p, absPath, displayPath: ws.display(absPath), canvas };
+  }
+
+  function defoldStatusLines(
+    projectCheck: { found: boolean; isNearest: boolean; gameProjectPath?: string; warning?: string },
+    warnings: string[]
+  ): string[] {
+    const lines: string[] = [];
+    if (projectCheck.found) {
+      lines.push(
+        projectCheck.isNearest
+          ? `  Defold check: OK (nearest texture filtering enabled in ${projectCheck.gameProjectPath})`
+          : `  WARNING: ${projectCheck.warning}`
+      );
+    } else {
+      lines.push(
+        "  Defold check: No game.project found in parent directories. Ensure [graphics] default_texture_min_filter = nearest and default_texture_mag_filter = nearest."
+      );
+    }
+    for (const w of warnings) lines.push(`  WARNING: ${w}`);
+    return lines;
   }
 
   server.registerTool(
@@ -453,19 +627,122 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         `Exported '${c.name}' (${c.width}x${c.height}):`,
         `  PNG:   ${ws.display(r.pngPath)}`,
         `  Atlas: ${ws.display(r.atlasPath)}${r.atlasWritten ? "" : " (kept as it was)"} (image: "${r.atlasImageResourcePath}")`,
+        ...defoldStatusLines(r.projectCheck, r.warnings),
       ];
-      if (r.projectCheck.found) {
-        lines.push(
-          r.projectCheck.isNearest
-            ? `  Defold check: OK (nearest texture filtering enabled in ${r.projectCheck.gameProjectPath})`
-            : `  WARNING: ${r.projectCheck.warning}`
-        );
-      } else {
-        lines.push(
-          "  Defold check: No game.project found in parent directories. Ensure [graphics] default_texture_min_filter = nearest and default_texture_mag_filter = nearest."
-        );
-      }
-      for (const w of r.warnings) lines.push(`  WARNING: ${w}`);
+      return text(lines.join("\n"));
+    })
+  );
+
+  server.registerTool(
+    "export_spritesheet",
+    {
+      description:
+        "Pack 1..200 sprites at 1x native resolution into <sheetName>.png + <sheetName>.json (pixgen, aseprite-hash, or aseprite-array format), supporting grid/tight layouts, extrude, slice9, and animations.",
+      inputSchema: {
+        paths: z.array(pathArg).min(1).max(200),
+        outputDir: z.string().min(1),
+        sheetName: z.string().min(1),
+        layout: z.enum(["grid", "tight"]).optional().default("grid"),
+        columns: int().min(1).optional(),
+        padding: int().min(0).max(64).optional().default(0),
+        extrude: int().min(0).max(8).optional().default(0),
+        maxWidth: int().min(1).optional().default(2048),
+        format: z.enum(["pixgen", "aseprite-hash", "aseprite-array"]).optional().default("pixgen"),
+        animations: z
+          .array(
+            z.object({
+              name: z.string().min(1),
+              frames: z.array(z.string().min(1)).min(1),
+              fps: z.number().positive().optional(),
+              loop: z.boolean().optional(),
+            })
+          )
+          .optional(),
+      },
+    },
+    safe(async (a) => {
+      const inputs = await Promise.all(a.paths.map((p) => loadSpriteInput(p)));
+      const r = await exportSpritesheet(ws, inputs, {
+        outputDir: a.outputDir,
+        sheetName: a.sheetName,
+        layout: a.layout,
+        columns: a.columns,
+        padding: a.padding,
+        extrude: a.extrude,
+        maxWidth: a.maxWidth,
+        format: a.format,
+        animations: a.animations,
+      });
+      return text(
+        `Exported ${r.frameCount} frame(s) (${r.width}x${r.height}, layout=${a.layout}, format=${a.format}):\n` +
+          `  PNG:  ${ws.display(r.pngPath)}\n` +
+          `  JSON: ${ws.display(r.jsonPath)}`
+      );
+    })
+  );
+
+  server.registerTool(
+    "export_defold_atlas",
+    {
+      description:
+        "Export multiple static sprites and/or flipbook animations into native PNGs plus one combined Defold <atlasName>.atlas, deduplicating shared frames and checking [graphics] nearest filtering. Never overwrites an atlas Pixgen didn't write.",
+      inputSchema: {
+        outputDir: z.string().min(1),
+        atlasName: z.string().min(1),
+        imagesDir: z.string().min(1).optional().describe("Optional subdirectory inside outputDir for exported PNGs"),
+        images: z.array(pathArg).optional(),
+        animations: z
+          .array(
+            z.object({
+              id: z.string().min(1),
+              frames: z.array(pathArg).min(1),
+              fps: int().min(1).optional(),
+              playback: z
+                .enum([
+                  "PLAYBACK_ONCE_FORWARD",
+                  "PLAYBACK_LOOP_FORWARD",
+                  "PLAYBACK_ONCE_PINGPONG",
+                  "PLAYBACK_LOOP_PINGPONG",
+                ])
+                .optional(),
+              flipHorizontal: z.boolean().optional(),
+              flipVertical: z.boolean().optional(),
+            })
+          )
+          .optional(),
+        margin: int().min(0).optional().default(0),
+        extrudeBorders: int().min(0).max(8).optional().default(2),
+        innerPadding: int().min(0).optional().default(0),
+      },
+    },
+    safe(async (a) => {
+      const staticInputs = await Promise.all((a.images ?? []).map((p) => loadSpriteInput(p)));
+      const animInputs = await Promise.all(
+        (a.animations ?? []).map(async (anim) => ({
+          id: anim.id,
+          frames: await Promise.all(anim.frames.map((p) => loadSpriteInput(p))),
+          fps: anim.fps,
+          playback: anim.playback as DefoldPlayback | undefined,
+          flipHorizontal: anim.flipHorizontal,
+          flipVertical: anim.flipVertical,
+        }))
+      );
+      const r = await exportDefoldAtlas(ws, {
+        outputDir: a.outputDir,
+        atlasName: a.atlasName,
+        imagesDir: a.imagesDir,
+        images: staticInputs,
+        animations: animInputs,
+        margin: a.margin,
+        extrudeBorders: a.extrudeBorders,
+        innerPadding: a.innerPadding,
+      });
+      const lines = [
+        `Exported Defold atlas '${a.atlasName}' (${r.imageCount} unique PNG(s), ${r.animationCount} animation(s)):`,
+        `  Atlas: ${ws.display(r.atlasPath)}${r.atlasWritten ? "" : " (kept as it was)"}`,
+        `  PNGs:  ${r.pngPaths.map((p) => ws.display(p)).join(", ")}`,
+        ...defoldStatusLines(r.projectCheck, r.warnings),
+      ];
       return text(lines.join("\n"));
     })
   );
@@ -534,13 +811,14 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         png: z.string().min(1).describe("PNG file to read"),
         path: pathArg,
         paletteProfile: z.string().optional(),
+        palettePreset: z.string().optional(),
         palette: z.array(z.string()).optional(),
         name: z.string().optional(),
       },
     },
     safe(async (a) => {
       const pal = await paletteFor(a);
-      const bytes = await fs.readFile(ws.resolve(a.png));
+      const bytes = await fs.readFile(ws.resolveRead(a.png));
       const { canvas, snapped } = importPng(bytes, a.name ?? defaultName(a.path), pal.palette, pal.profile);
       const abs = await ws.saveSprite(a.path, canvas);
       return text(
@@ -548,6 +826,120 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
           (snapped ? `; ${snapped} pixel(s) weren't exact palette colours and were snapped to the nearest.` : "; every pixel matched the palette.")
       );
     })
+  );
+
+  server.registerPrompt(
+    "create-pixel-sprite",
+    {
+      title: "Create Pixel Sprite",
+      description: "Step-by-step workflow for crafting a clean, readable pixel-art sprite in Pixgen.",
+      argsSchema: {
+        subject: z.string().optional().describe("What the sprite represents (e.g. 'iron sword', 'slime enemy')"),
+        size: z.string().optional().describe("Target canvas size (e.g. '16x16', '24x24')"),
+        palettePreset: z.string().optional().describe("Starter palette preset key or profile path"),
+      },
+    },
+    async (args) => {
+      const subject = args.subject || "pixel-art sprite";
+      const size = args.size || "16x16";
+      const palNote = args.palettePreset
+        ? `Use palette preset/profile "${args.palettePreset}".`
+        : "Call `list_palettes` (or `load_palette_profile` on a project palette file) to pick a restrained palette first.";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                `Create a ${size} pixel-art sprite for: ${subject}.`,
+                "",
+                "Follow this workflow carefully:",
+                `1. Palette: ${palNote}`,
+                `2. Setup: Call \`create_sprite\` at ${size} (do not mix raw hexes outside the palette).`,
+                "3. Silhouette & massing: Block out the primary silhouette cleanly using `draw` (`pixmap`, `fill_ellipse`, `polygon`, or `fill_rect`), keeping 1-2 px transparent margin if an outline will be added.",
+                "4. Shading & highlights: Add form volume (top-left light source convention unless specified) using midtones, core shadows, and 1-2px specular accents; avoid noisy dithering or orphan 1px pixels.",
+                "5. Outline: Apply `outline` or `sel_outline` (or intentional dark silhouette edges) so the sprite reads against varied backgrounds.",
+                "6. Inspect & lint: Call BOTH `preview` (scale >= 8) and `lint_sprite` to verify readability, contrast, fill ratio, and orphan count.",
+                "7. Refine & export: Fix any issues with `draw`/`crop_sprite`/`undo`, then export (`export_png`, `export_to_defold`, or `export_spritesheet`).",
+              ].join("\n"),
+            },
+          },
+        ],
+      };
+    }
+  );
+
+  server.registerPrompt(
+    "create-ui-panel",
+    {
+      title: "Create 9-Slice UI Panel",
+      description: "Workflow for building a 9-slice UI button or panel plus interactive state variants.",
+      argsSchema: {
+        subject: z.string().optional().describe("UI element name (e.g. 'primary button', 'dialog panel')"),
+        size: z.string().optional().describe("Base canvas size before 9-slice stretching (e.g. '24x24')"),
+      },
+    },
+    async (args) => {
+      const subject = args.subject || "UI panel";
+      const size = args.size || "24x24";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                `Build a reusable 9-slice ${subject} (${size}).`,
+                "",
+                "Workflow:",
+                "1. Inspect available palettes with `list_palettes` or `load_palette_profile`.",
+                `2. Call \`create_sprite\` (${size}) with explicit \`slice9\` insets \`[left, top, right, bottom]\` matching border + corner bevel thickness.`,
+                "3. Use `draw` with the `panel` step (`fill`, `outline`, `highlight`, `shadow`, `bottom`, `cut`) to construct crisp corners and borders.",
+                "4. Visually verify guides by calling `preview` with `showSlice9: true` and `scale: 8`, plus `lint_sprite`.",
+                "5. Use `export_variants` with `replaceMap` to generate consistent interactive states (e.g., hover, pressed, disabled) or colour themes cleanly, and verify slice9 metadata in `export_spritesheet` if needed.",
+              ].join("\n"),
+            },
+          },
+        ],
+      };
+    }
+  );
+
+  server.registerPrompt(
+    "create-animation-frames",
+    {
+      title: "Create Animation Frames",
+      description: "Workflow for authoring consistent multi-frame sprite animations and packing them into sheets or Defold atlases.",
+      argsSchema: {
+        subject: z.string().optional().describe("Animation name/subject (e.g. 'player_walk', 'coin_spin')"),
+        frames: z.string().optional().describe("Number of frames (e.g. '4')"),
+      },
+    },
+    async (args) => {
+      const subject = args.subject || "character animation";
+      const frameCount = args.frames || "4";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                `Author a ${frameCount}-frame animation sequence for: ${subject}.`,
+                "",
+                "Workflow:",
+                "1. Create and polish frame 01 (`<name>_01.pxdef.json`) first so proportions, palette, and anchor position are locked.",
+                "2. Duplicate subsequent frames with `clone_sprite` (`<name>_02.pxdef.json`, etc.) rather than redrawing from scratch.",
+                "3. Modify poses per frame using `draw` (use `shift`, `blit`, `pixmap`, and `sel_outline`) keeping feet/pivot anchored consistently.",
+                "4. Review all frames side-by-side at scale with `render_sheet` (plus `lint_sprite` per frame) to catch silhouette jumps or jitter.",
+                "5. Export the sequence using `export_spritesheet` (e.g. layout `grid`, format `aseprite-hash` or `pixgen`, with `animations`) and/or `export_defold_atlas` with `animations`.",
+              ].join("\n"),
+            },
+          },
+        ],
+      };
+    }
   );
 
   return server;

@@ -1,49 +1,147 @@
 # Pixgen
 
-An MCP server for drawing indexed pixel art and exporting it to Defold. AI agents (Claude Code and others) draw by
-calling its tools; every sprite is a `.pxdef.json` file, so sprites can be reopened, fixed, reused and diffed.
+An MCP server for authoring indexed pixel art and exporting production-ready sprites, animations, spritesheets, and Defold atlases.
 
-## Setup
+AI agents draw by calling structured tools against readable `.pxdef.json` sprite files, so sprites can be inspected visually, diffed cleanly in git, reused across animations/variants, and exported at native 1x resolution to any game engine.
+
+## Installation & MCP Client Setup
+
+Requires **Node.js >= 18.18.0**.
+
+### Claude Code
 
 ```bash
-npm install
-npm test          # builds, then runs the tests
-claude mcp add pixgen -- node /path/to/Pixgen/dist/index.js
+claude mcp add pixgen -- npx -y pixgen --root .
 ```
 
-**Root:** put a `pixgen.config.json` (`{ "root": "." }`) in the game project, or set `PIXGEN_ROOT`. Relative paths
-are then relative to the root, and Pixgen refuses to write anywhere outside it. Without a root, paths are relative to
-the working directory and writes aren't limited.
+### Claude Desktop / Cursor / Windsurf / VS Code
 
-## Files
+Add Pixgen to your MCP configuration (`claude_desktop_config.json`, `.cursor/mcp.json`, or `.vscode/mcp.json`):
 
-- **Sprite** (`*.pxdef.json`): name, size, palette (index 0 is always transparent `#00000000`, the rest must be
-  opaque), an optional `paletteProfile`, and `rows`, one character per pixel (`.` = transparent, then `1`–`9`,
-  `A`–`Z`, `a`–`z` for palette indexes 1–61).
-- **Palette file:** `{ "name": "farm", "colors": [ { "name": "outline", "hex": "#2b1d1a" }, ... ] }`. Index 0
-  (transparent) is implicit; names and colours must be unique. A sprite made from it remembers it, and export
-  refuses colours that aren't in it.
+```json
+{
+  "mcpServers": {
+    "pixgen": {
+      "command": "npx",
+      "args": ["-y", "pixgen", "--root", "/path/to/your/game-project"]
+    }
+  }
+}
+```
+
+### Local Development
+
+```bash
+git clone https://github.com/Ali-hagha/Pixgen.git
+cd Pixgen
+npm install
+npm test
+node dist/index.js --help
+```
+
+## Workspace Root, Sandboxing & CLI Flags
+
+Pixgen resolves workspace configuration with precedence: **CLI flags > environment variables > `pixgen.config.json`**.
+
+| Option | Env Var | Config Key | Description |
+|---|---|---|---|
+| `--root <dir>` | `PIXGEN_ROOT` | `"root"` | Set workspace root directory; relative paths resolve here and all writes are confined inside it. |
+| `--strict-root` | `PIXGEN_STRICT_ROOT` | `"strictRoot"` | Opt-in read sandbox (`"1"` / `true`): also refuses reads outside the workspace root (imports, templates, blits, palettes). |
+| `-v`, `--version` | — | — | Print `pixgen <version>` and exit. |
+| `-h`, `--help` | — | — | Print CLI usage help and exit. |
+
+Example `pixgen.config.json` placed in your project root:
+
+```json
+{
+  "root": ".",
+  "strictRoot": true
+}
+```
+
+If `--strict-root` or `PIXGEN_STRICT_ROOT=true` is enabled without an explicit `root`, Pixgen defaults `root` to the current working directory.
+
+## File Formats
+
+### Sprite (`*.pxdef.json`)
+
+Every sprite stores an indexed palette (index `0` is always `#00000000` transparent; `1..61` must be opaque `#RRGGBBAA`) and pixel rows encoded with single characters (`.` = transparent, then `1`–`9`, `A`–`Z`, `a`–`z`):
+
+```json
+{
+  "format": "pxdef",
+  "version": 1,
+  "name": "coin",
+  "width": 8,
+  "height": 8,
+  "paletteProfile": "preset:pico8",
+  "palette": ["#00000000", "#000000FF", "#FFEC27FF", "#FFA300FF"],
+  "rows": [
+    "..1111..",
+    ".122231.",
+    "12232231",
+    "12232231",
+    "12232231",
+    "12232231",
+    ".133331.",
+    "..1111.."
+  ]
+}
+```
+
+### Palette Profile (`*.json`)
+
+Shared palette files define named opaque colours (index `0` transparent is implicit). Sprites created from a profile remember it and validate against it during export:
+
+```json
+{
+  "name": "dungeon",
+  "colors": [
+    { "name": "outline", "hex": "#1A1C2C" },
+    { "name": "stone", "hex": "#566C86" },
+    { "name": "gold", "hex": "#FFCD75" },
+    { "name": "highlight", "hex": "#F4F4F4" }
+  ]
+}
+```
+
+Or use built-in starter presets via `palettePreset` (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`), stored automatically as `preset:<key>`.
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `create_sprite` | New sprite file (default 16x16, max 128x128, optional `slice9`) from a palette file or a hex list; won't replace a file unless `overwrite` |
+| `create_sprite` | Create a new sprite (default 16x16, max 128x128, optional `slice9`) using a `paletteProfile`, `palettePreset`, or hex `palette` list |
+| `set_palette` | Replace a sprite's palette from a `paletteProfile`, `palettePreset`, or hex `colors` list |
+| `list_palettes` | List built-in starter palette presets (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`) with indices, hex codes, and names |
+| `load_palette_profile` | Inspect a palette JSON file or built-in `palettePreset` with symbol/index mappings |
 | `set_slice9` | Set or clear 9-slice insets `[left, top, right, bottom]` for UI panels/buttons |
-| `set_palette` | Swap a sprite's palette |
-| `set_pixels` | `[[x, y, colorIndex], ...]`; every pixel must be on the canvas |
-| `fill_rect` | Filled rectangle, trimmed at the edge |
-| `draw` | Many steps in one call; if any step fails nothing changes. Steps: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit`, `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `panel` (stepped-corner, bevelled 9-slice), `pixmap` (pixels as text rows), `replace`, `clear` |
-| `undo` | Back to the version before the last change (20 steps, while the server runs) |
-| `get_ascii_preview` | Text view with rulers |
-| `preview` | The sprite as an image in the tool result, zoomed with a grid (checkerboard or a background colour, optional greyscale and 9-slice guides) |
-| `render_sheet` | Many sprites side by side on the game's tile colour, as an image (and a PNG file if `outPath` is given) |
-| `lint_sprite` | Check a sprite for 1px orphan pixels, fill ratio, bounding box, colour count, and luminance contrast |
-| `load_palette_profile` | Show a palette file with each colour's index |
-| `export_png` | Just `<name>.png` at 1x |
-| `export_variants` | Export colour-swapped variants (e.g. button/panel states) from one template sprite |
-| `export_to_defold` | `<name>.png` and a one-image `<name>.atlas` (`extrude_borders: 2`); checks `[graphics]` filtering is `nearest`; never overwrites an atlas Pixgen didn't write |
-| `import_png` | PNG back to a sprite file, snapping each pixel to the nearest palette colour |
+| `set_pixels` | Set `[[x, y, colorIndex], ...]` strictly inside canvas bounds |
+| `fill_rect` | Draw a filled rectangle, clipped to canvas edges |
+| `draw` | Apply multiple steps atomically: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit` (with optional `mapColors: "nearest"`), `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `panel`, `pixmap`, `replace`, `clear` |
+| `resize_sprite` | Resize a canvas in place (`1..128` per axis) with 9 anchor positions (`top-left`, `center`, etc.) and overflow clipping (undoable) |
+| `crop_sprite` | Trim transparent borders around artwork with optional uniform `padding`, adjusting `slice9` insets automatically (undoable) |
+| `clone_sprite` | Duplicate an existing sprite cleanly to a new file path (ideal for animation frames and state variants) |
+| `undo` | Restore the previous saved version of a sprite (up to 20 steps while the server runs) |
+| `get_ascii_preview` | Render a coordinate-ruler ASCII view of the sprite |
+| `preview` | Return a zoomed PNG image with optional pixel grid, checkerboard/solid background, greyscale check, and `slice9` guides |
+| `render_sheet` | Render multiple sprites side-by-side on a shared background for visual review (optionally saving a PNG) |
+| `lint_sprite` | Report 1px orphan noise, bounding box, fill ratio, colour count, and luminance contrast spread |
+| `export_png` | Export `<spriteName>.png` at 1x native resolution |
+| `export_variants` | Export colour-swapped PNG variants (and optional `.pxdef.json` sources) from one template sprite |
+| `export_spritesheet` | Pack 1–200 sprites at 1x (`grid` or `tight` shelf packing, `padding`, `extrude`) into `<sheetName>.png` + `<sheetName>.json` (`pixgen`, `aseprite-hash`, or `aseprite-array` formats, with animations & slice9 metadata) |
+| `export_to_defold` | Export `<spriteName>.png` + single-image `<spriteName>.atlas` (`extrude_borders: 2`) with Defold `game.project` nearest-filter check |
+| `export_defold_atlas` | Export multiple static images and flipbook `animations` into deduplicated native PNGs + one combined Defold `<atlasName>.atlas` |
+| `import_png` | Convert an external PNG back into a `.pxdef.json` sprite using a palette file, preset, or hex list |
 
-The plan this follows is in `plans/ai_pixel_art_for_defold_implementation_plan.md`; the upgrades beyond phase 1
-come from the merge-2-game-core art plan (`docs/pixel_art_plan.md` there, phase A).
+## MCP Prompts
+
+Pixgen registers built-in workflow prompts clients can invoke directly:
+
+- `create-pixel-sprite` — Guides palette selection, silhouette blocking, shading, outlines, visual preview + linting, and export.
+- `create-ui-panel` — Guides 9-slice setup, stepped bevel panels, guide previews, and variant generation.
+- `create-animation-frames` — Guides frame creation via `clone_sprite`, consistency checks via `render_sheet`, and spritesheet/Defold atlas export.
+
+## License
+
+[MIT](LICENSE)

@@ -152,6 +152,125 @@ export function parsePaletteProfile(text: string, label = "palette profile"): Pa
   return { name: obj.name, palette, names };
 }
 
+export const PRESET_PREFIX = "preset:";
+
+const BUILTIN_PALETTE_DEFS: Array<{
+  key: string;
+  name: string;
+  colors: Array<{ name: string; hex: string }>;
+}> = [
+  {
+    key: "default",
+    name: "Pixgen Default (8-color)",
+    colors: [
+      { name: "outline", hex: "#1A1C2C" },
+      { name: "highlight", hex: "#FFFFFF" },
+      { name: "crimson", hex: "#B13E53" },
+      { name: "orange", hex: "#EF7D57" },
+      { name: "gold", hex: "#FFCD75" },
+      { name: "green", hex: "#38B764" },
+      { name: "deep_blue", hex: "#29366F" },
+    ],
+  },
+  {
+    key: "pico8",
+    name: "PICO-8 (16-color)",
+    colors: [
+      { name: "black", hex: "#000000" },
+      { name: "dark_blue", hex: "#1D2B53" },
+      { name: "dark_purple", hex: "#7E2553" },
+      { name: "dark_green", hex: "#008751" },
+      { name: "brown", hex: "#AB5236" },
+      { name: "dark_gray", hex: "#5F574F" },
+      { name: "light_gray", hex: "#C2C3C7" },
+      { name: "white", hex: "#FFF1E8" },
+      { name: "red", hex: "#FF004D" },
+      { name: "orange", hex: "#FFA300" },
+      { name: "yellow", hex: "#FFEC27" },
+      { name: "green", hex: "#00E436" },
+      { name: "blue", hex: "#29ADFF" },
+      { name: "indigo", hex: "#83769C" },
+      { name: "pink", hex: "#FF77A8" },
+      { name: "peach", hex: "#FFCCAA" },
+    ],
+  },
+  {
+    key: "sweetie16",
+    name: "Sweetie 16",
+    colors: [
+      { name: "black", hex: "#1A1C2C" },
+      { name: "purple", hex: "#5D275D" },
+      { name: "red", hex: "#B13E53" },
+      { name: "orange", hex: "#EF7D57" },
+      { name: "yellow", hex: "#FFCD75" },
+      { name: "light_green", hex: "#A7F070" },
+      { name: "green", hex: "#38B764" },
+      { name: "dark_teal", hex: "#257179" },
+      { name: "dark_blue", hex: "#29366F" },
+      { name: "blue", hex: "#3B5DC9" },
+      { name: "light_blue", hex: "#41A6F6" },
+      { name: "cyan", hex: "#73EFF7" },
+      { name: "white", hex: "#F4F4F4" },
+      { name: "light_gray", hex: "#94B0C2" },
+      { name: "gray", hex: "#566C86" },
+      { name: "dark_gray", hex: "#333C57" },
+    ],
+  },
+  {
+    key: "gameboy",
+    name: "Game Boy DMG (4-shade)",
+    colors: [
+      { name: "darkest_green", hex: "#0F380F" },
+      { name: "dark_green", hex: "#306230" },
+      { name: "light_green", hex: "#8BAC0F" },
+      { name: "lightest_green", hex: "#9BBC0F" },
+    ],
+  },
+  {
+    key: "1bit",
+    name: "1-Bit Monochrome",
+    colors: [
+      { name: "black", hex: "#000000" },
+      { name: "white", hex: "#FFFFFF" },
+    ],
+  },
+];
+
+const BUILTIN_PALETTES = new Map<string, PaletteProfile>(
+  BUILTIN_PALETTE_DEFS.map((def) => [
+    def.key,
+    parsePaletteProfile(JSON.stringify({ name: def.name, colors: def.colors }), `preset:${def.key}`),
+  ])
+);
+
+/** Returns true when a paletteProfile reference points to a built-in preset (`preset:<name>`). */
+export function isBuiltinPaletteRef(ref: string): boolean {
+  return ref.startsWith(PRESET_PREFIX);
+}
+
+/** Returns a clone of a built-in starter palette profile by key (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`). */
+export function getBuiltinPalette(name: string): PaletteProfile {
+  const key = name.startsWith(PRESET_PREFIX) ? name.slice(PRESET_PREFIX.length) : name;
+  const found = BUILTIN_PALETTES.get(key);
+  if (!found) {
+    const keys = Array.from(BUILTIN_PALETTES.keys()).join(", ");
+    throw new Error(`Unknown palette preset "${name}". Available presets: ${keys}.`);
+  }
+  return {
+    name: found.name,
+    palette: [...found.palette],
+    names: [...found.names],
+  };
+}
+
+/** Lists all built-in starter palettes in registration order. */
+export function listBuiltinPalettes(): Array<{ key: string; profile: PaletteProfile }> {
+  return BUILTIN_PALETTE_DEFS.map((def) => ({
+    key: def.key,
+    profile: getBuiltinPalette(def.key),
+  }));
+}
+
 /** Index of the opaque palette colour closest to (r, g, b), by squared RGB distance. Never returns 0. */
 export function nearestColorIndex(palette: string[], r: number, g: number, b: number): number {
   let best = 1;

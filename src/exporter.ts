@@ -1,9 +1,11 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { colorCounts, replaceColor } from "./ops.js";
+import { packSprites, type PackLayout } from "./packer.js";
 import type { PaletteProfile } from "./palette.js";
 import { renderPngBuffer } from "./render.js";
 import { cloneCanvas } from "./sprite.js";
+import { PIXGEN_VERSION } from "./version.js";
 import type { Workspace } from "./workspace.js";
 import type { CanvasState, DefoldProjectCheckResult, ExportResult } from "./types.js";
 
@@ -11,6 +13,11 @@ export { renderPngBuffer };
 
 /** Marks atlases Pixgen wrote, so it never overwrites one it didn't. */
 export const ATLAS_MARKER = "# Written by pixgen export_to_defold";
+export const MULTI_ATLAS_MARKER = "# Written by pixgen export_defold_atlas";
+
+function isPixgenAtlas(content: string): boolean {
+  return content.startsWith("# Written by pixgen");
+}
 
 /** A one-image Defold .atlas with extrude_borders: 2 (prevents texture bleed). */
 export function generateAtlasContent(imageResourcePath: string): string {
@@ -117,22 +124,11 @@ export async function exportPng(
   return ws.writeFile(path.join(outputDir, `${name}.png`), renderPngBuffer(canvas));
 }
 
-/**
- * Writes `<spriteName>.png` and a one-image `<spriteName>.atlas` into outputDir. An existing atlas that Pixgen
- * didn't write is kept, not overwritten.
- */
-export async function exportToDefold(
+async function resolveDefoldResourceBase(
   ws: Workspace,
-  canvas: CanvasState,
-  outputDir: string,
-  spriteName: string
-): Promise<ExportResult> {
-  const name = checkName(spriteName);
+  outDir: string
+): Promise<{ base: string; projectCheck: DefoldProjectCheckResult; warnings: string[] }> {
   const warnings: string[] = [];
-  const pngPath = await exportPng(ws, canvas, outputDir, name);
-  const outDir = path.dirname(pngPath);
-  const atlasPath = path.join(outDir, `${name}.atlas`);
-
   const projectCheck = await checkDefoldGameProject(outDir);
   let base: string;
   if (projectCheck.found && projectCheck.projectRoot) {
@@ -144,22 +140,400 @@ export async function exportToDefold(
     base = outDir;
     warnings.push(`No game.project found above ${outDir}; the atlas path assumes the PNG sits at the project root. Fix it if not.`);
   }
-  const atlasImageResourcePath = "/" + path.relative(base, pngPath).split(path.sep).join("/");
+  return { base, projectCheck, warnings };
+}
 
-  let atlasWritten = true;
+function toDefoldResourcePath(base: string, filePath: string): string {
+  return "/" + path.relative(base, filePath).split(path.sep).join("/");
+}
+
+async function writeSafeAtlas(
+  ws: Workspace,
+  atlasPath: string,
+  content: string,
+  warnings: string[]
+): Promise<boolean> {
   try {
     const existing = await fs.readFile(atlasPath, "utf8");
-    if (!existing.startsWith(ATLAS_MARKER)) {
-      atlasWritten = false;
+    if (!isPixgenAtlas(existing)) {
       warnings.push(`Kept the existing ${atlasPath}: Pixgen didn't write it, so it won't overwrite it.`);
+      return false;
     }
   } catch {
     // no atlas yet
   }
-  if (atlasWritten) {
-    await ws.writeFile(atlasPath, generateAtlasContent(atlasImageResourcePath));
-  }
+  await ws.writeFile(atlasPath, content);
+  return true;
+}
+
+/**
+ * Writes `<spriteName>.png` and a one-image `<spriteName>.atlas` into outputDir. An existing atlas that Pixgen
+ * didn't write is kept, not overwritten.
+ */
+export async function exportToDefold(
+  ws: Workspace,
+  canvas: CanvasState,
+  outputDir: string,
+  spriteName: string
+): Promise<ExportResult> {
+  const name = checkName(spriteName);
+  const pngPath = await exportPng(ws, canvas, outputDir, name);
+  const outDir = path.dirname(pngPath);
+  const atlasPath = path.join(outDir, `${name}.atlas`);
+
+  const { base, projectCheck, warnings } = await resolveDefoldResourceBase(ws, outDir);
+  const atlasImageResourcePath = toDefoldResourcePath(base, pngPath);
+  const atlasWritten = await writeSafeAtlas(ws, atlasPath, generateAtlasContent(atlasImageResourcePath), warnings);
   return { pngPath, atlasPath, atlasImageResourcePath, atlasWritten, projectCheck, warnings };
+}
+
+export type SpritesheetFormat = "pixgen" | "aseprite-hash" | "aseprite-array";
+
+export interface SpritesheetAnimationInput {
+  name: string;
+  frames: string[];
+  fps?: number;
+  loop?: boolean;
+}
+
+export interface SpritesheetInputSprite {
+  inputPath: string;
+  absPath: string;
+  displayPath: string;
+  canvas: CanvasState;
+}
+
+export interface ExportSpritesheetOptions {
+  outputDir: string;
+  sheetName: string;
+  layout?: PackLayout;
+  columns?: number;
+  padding?: number;
+  extrude?: number;
+  maxWidth?: number;
+  format?: SpritesheetFormat;
+  animations?: SpritesheetAnimationInput[];
+}
+
+export interface SpritesheetExportResult {
+  pngPath: string;
+  jsonPath: string;
+  width: number;
+  height: number;
+  frameCount: number;
+}
+
+/**
+ * Packs 1..200 sprites into `<sheetName>.png` at 1x native resolution and writes `<sheetName>.json`
+ * in either `pixgen`, `aseprite-hash`, or `aseprite-array` format.
+ */
+export async function exportSpritesheet(
+  ws: Workspace,
+  sprites: SpritesheetInputSprite[],
+  opts: ExportSpritesheetOptions
+): Promise<SpritesheetExportResult> {
+  const sheetName = checkName(opts.sheetName);
+  const format: SpritesheetFormat = opts.format ?? "pixgen";
+  const packed = packSprites(
+    sprites.map((s) => ({ name: s.canvas.name, canvas: s.canvas })),
+    {
+      layout: opts.layout,
+      columns: opts.columns,
+      padding: opts.padding,
+      extrude: opts.extrude,
+      maxWidth: opts.maxWidth,
+    }
+  );
+
+  // Build lookup so animations can reference frames by sprite name, input path, display path, or absolute path.
+  const refToIndex = new Map<string, number>();
+  sprites.forEach((s, idx) => {
+    refToIndex.set(s.canvas.name, idx);
+    refToIndex.set(s.inputPath, idx);
+    refToIndex.set(s.displayPath, idx);
+    refToIndex.set(s.absPath, idx);
+  });
+
+  const frameDurations = new Array<number>(packed.frames.length).fill(100);
+  const resolvedAnimations: Array<{ name: string; indices: number[]; names: string[]; fps: number; loop: boolean }> = [];
+
+  if (opts.animations) {
+    const animNames = new Set<string>();
+    for (const anim of opts.animations) {
+      if (!anim.name.trim()) throw new Error("Animation name must be non-empty.");
+      if (animNames.has(anim.name)) throw new Error(`Duplicate animation name "${anim.name}".`);
+      animNames.add(anim.name);
+      if (!anim.frames.length) throw new Error(`Animation "${anim.name}" must contain at least one frame.`);
+
+      const fps = anim.fps ?? 10;
+      if (!Number.isFinite(fps) || fps <= 0) {
+        throw new Error(`Animation "${anim.name}": fps must be > 0, got ${fps}.`);
+      }
+      const durationMs = Math.max(1, Math.round(1000 / fps));
+      const indices: number[] = [];
+      const names: string[] = [];
+
+      for (const ref of anim.frames) {
+        const idx = refToIndex.get(ref);
+        if (idx === undefined) {
+          throw new Error(`Animation "${anim.name}" references unknown frame "${ref}" (not in paths).`);
+        }
+        indices.push(idx);
+        names.push(packed.frames[idx]!.name);
+        frameDurations[idx] = durationMs;
+      }
+
+      if (format !== "pixgen") {
+        for (let i = 1; i < indices.length; i++) {
+          if (indices[i]! !== indices[i - 1]! + 1) {
+            throw new Error(
+              `Animation "${anim.name}" frames must be consecutive in paths order when exporting ${format} (Aseprite frameTags only encode contiguous from..to ranges).`
+            );
+          }
+        }
+      }
+
+      resolvedAnimations.push({
+        name: anim.name,
+        indices,
+        names,
+        fps,
+        loop: anim.loop ?? true,
+      });
+    }
+  }
+
+  const imageFilename = `${sheetName}.png`;
+  const pngPath = await ws.writeFile(path.join(opts.outputDir, imageFilename), packed.pngBuffer);
+
+  let jsonPayload: unknown;
+  if (format === "pixgen") {
+    const framesObj: Record<
+      string,
+      {
+        frame: { x: number; y: number; w: number; h: number };
+        sourceSize: { w: number; h: number };
+        slice9?: [number, number, number, number];
+      }
+    > = {};
+    for (const f of packed.frames) {
+      framesObj[f.name] = {
+        frame: { x: f.x, y: f.y, w: f.w, h: f.h },
+        sourceSize: { w: f.w, h: f.h },
+        ...(f.canvas.slice9 ? { slice9: f.canvas.slice9 } : {}),
+      };
+    }
+
+    const animsObj: Record<string, { frames: string[]; fps: number; loop: boolean }> = {};
+    for (const a of resolvedAnimations) {
+      animsObj[a.name] = { frames: a.names, fps: a.fps, loop: a.loop };
+    }
+
+    jsonPayload = {
+      meta: {
+        app: "pixgen",
+        version: PIXGEN_VERSION,
+        image: imageFilename,
+        format: "RGBA8888",
+        size: { w: packed.width, h: packed.height },
+        scale: 1,
+      },
+      frames: framesObj,
+      ...(resolvedAnimations.length > 0 ? { animations: animsObj } : {}),
+    };
+  } else {
+    const buildAseFrame = (f: (typeof packed.frames)[number], idx: number) => ({
+      frame: { x: f.x, y: f.y, w: f.w, h: f.h },
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w: f.w, h: f.h },
+      sourceSize: { w: f.w, h: f.h },
+      duration: frameDurations[idx]!,
+    });
+
+    const framesField =
+      format === "aseprite-hash"
+        ? Object.fromEntries(packed.frames.map((f, idx) => [f.name, buildAseFrame(f, idx)]))
+        : packed.frames.map((f, idx) => ({ filename: f.name, ...buildAseFrame(f, idx) }));
+
+    const slices = packed.frames
+      .map((f, idx) => {
+        if (!f.canvas.slice9) return undefined;
+        const [left, top, right, bottom] = f.canvas.slice9;
+        return {
+          name: f.name,
+          color: "#0000ffff",
+          keys: [
+            {
+              frame: idx,
+              bounds: { x: 0, y: 0, w: f.w, h: f.h },
+              center: { x: left, y: top, w: f.w - left - right, h: f.h - top - bottom },
+            },
+          ],
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const meta: Record<string, unknown> = {
+      app: "pixgen",
+      version: PIXGEN_VERSION,
+      image: imageFilename,
+      format: "RGBA8888",
+      size: { w: packed.width, h: packed.height },
+      scale: "1",
+    };
+
+    if (resolvedAnimations.length > 0) {
+      meta.frameTags = resolvedAnimations.map((a) => ({
+        name: a.name,
+        from: a.indices[0]!,
+        to: a.indices[a.indices.length - 1]!,
+        direction: "forward",
+      }));
+    }
+    if (slices.length > 0) {
+      meta.slices = slices;
+    }
+
+    jsonPayload = { frames: framesField, meta };
+  }
+
+  const jsonPath = await ws.writeFile(
+    path.join(opts.outputDir, `${sheetName}.json`),
+    JSON.stringify(jsonPayload, null, 2) + "\n"
+  );
+
+  return { pngPath, jsonPath, width: packed.width, height: packed.height, frameCount: packed.frames.length };
+}
+
+export type DefoldPlayback =
+  | "PLAYBACK_ONCE_FORWARD"
+  | "PLAYBACK_LOOP_FORWARD"
+  | "PLAYBACK_ONCE_PINGPONG"
+  | "PLAYBACK_LOOP_PINGPONG";
+
+export interface DefoldAtlasAnimationSpec {
+  id: string;
+  frames: SpritesheetInputSprite[];
+  fps?: number;
+  playback?: DefoldPlayback;
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+}
+
+export interface ExportDefoldAtlasOptions {
+  outputDir: string;
+  atlasName: string;
+  imagesDir?: string;
+  images?: SpritesheetInputSprite[];
+  animations?: DefoldAtlasAnimationSpec[];
+  margin?: number;
+  extrudeBorders?: number;
+  innerPadding?: number;
+}
+
+export interface DefoldAtlasExportResult {
+  atlasPath: string;
+  pngPaths: string[];
+  atlasWritten: boolean;
+  imageCount: number;
+  animationCount: number;
+  projectCheck: DefoldProjectCheckResult;
+  warnings: string[];
+}
+
+/**
+ * Exports static images and flipbook animations into individual native PNGs plus one combined Defold `.atlas`.
+ * Deduplicates sprites referenced across multiple animations while rejecting basename collisions across distinct paths.
+ */
+export async function exportDefoldAtlas(
+  ws: Workspace,
+  opts: ExportDefoldAtlasOptions
+): Promise<DefoldAtlasExportResult> {
+  const atlasName = checkName(opts.atlasName);
+  const staticImages = opts.images ?? [];
+  const animations = opts.animations ?? [];
+  if (staticImages.length === 0 && animations.length === 0) {
+    throw new Error("export_defold_atlas requires at least one image or animation.");
+  }
+
+  const margin = opts.margin ?? 0;
+  const extrudeBorders = opts.extrudeBorders ?? 2;
+  const innerPadding = opts.innerPadding ?? 0;
+  const pngOutDir = opts.imagesDir ? path.join(opts.outputDir, opts.imagesDir) : opts.outputDir;
+
+  const exportedByAbs = new Map<string, { pngPath: string; resourcePath: string; name: string }>();
+  const exportedByName = new Map<string, string>();
+  const pngPaths: string[] = [];
+
+  const atlasAbs = ws.resolveWrite(path.join(opts.outputDir, `${atlasName}.atlas`));
+  const { base, projectCheck, warnings } = await resolveDefoldResourceBase(ws, path.dirname(atlasAbs));
+
+  async function ensureExported(sprite: SpritesheetInputSprite): Promise<string> {
+    const existing = exportedByAbs.get(sprite.absPath);
+    if (existing) return existing.resourcePath;
+
+    const pngName = checkName(sprite.canvas.name);
+    const ownerAbs = exportedByName.get(pngName);
+    if (ownerAbs && ownerAbs !== sprite.absPath) {
+      throw new Error(
+        `Duplicate sprite name "${pngName}" for distinct source paths (${ws.display(ownerAbs)} vs ${sprite.displayPath}).`
+      );
+    }
+
+    const pngPath = await exportPng(ws, sprite.canvas, pngOutDir, pngName);
+    const resourcePath = toDefoldResourcePath(base, pngPath);
+    exportedByAbs.set(sprite.absPath, { pngPath, resourcePath, name: pngName });
+    exportedByName.set(pngName, sprite.absPath);
+    pngPaths.push(pngPath);
+    return resourcePath;
+  }
+
+  const lines: string[] = [MULTI_ATLAS_MARKER];
+  for (const img of staticImages) {
+    const res = await ensureExported(img);
+    lines.push("images {", `  image: "${res}"`, "}");
+  }
+
+  const seenAnimIds = new Set<string>();
+  for (const anim of animations) {
+    const id = anim.id.trim();
+    if (!id) throw new Error("Animation id must be non-empty.");
+    if (seenAnimIds.has(id)) throw new Error(`Duplicate Defold animation id "${id}".`);
+    seenAnimIds.add(id);
+    if (!anim.frames.length) throw new Error(`Animation "${id}" must include at least one frame.`);
+
+    const fps = anim.fps ?? 10;
+    const playback = anim.playback ?? "PLAYBACK_LOOP_FORWARD";
+    const flipH = anim.flipHorizontal ? 1 : 0;
+    const flipV = anim.flipVertical ? 1 : 0;
+
+    lines.push("animations {", `  id: "${id}"`);
+    for (const frame of anim.frames) {
+      const res = await ensureExported(frame);
+      lines.push("  images {", `    image: "${res}"`, "  }");
+    }
+    lines.push(
+      `  playback: ${playback}`,
+      `  fps: ${fps}`,
+      `  flip_horizontal: ${flipH}`,
+      `  flip_vertical: ${flipV}`,
+      "}"
+    );
+  }
+
+  lines.push(`margin: ${margin}`, `extrude_borders: ${extrudeBorders}`, `inner_padding: ${innerPadding}`, "");
+  const atlasWritten = await writeSafeAtlas(ws, atlasAbs, lines.join("\n"), warnings);
+
+  return {
+    atlasPath: atlasAbs,
+    pngPaths,
+    atlasWritten,
+    imageCount: exportedByAbs.size,
+    animationCount: animations.length,
+    projectCheck,
+    warnings,
+  };
 }
 
 export interface VariantSpec {

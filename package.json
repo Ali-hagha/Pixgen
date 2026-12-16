@@ -1,17 +1,45 @@
 {
   "name": "pixgen",
   "version": "1.0.0",
-  "description": "AI-Agent Pixel Art Studio for Defold",
+  "description": "AI-Agent Pixel Art Studio MCP Server for games and Defold",
   "type": "module",
   "main": "dist/index.js",
+  "bin": {
+    "pixgen": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.18.0"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm test"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "pixel-art",
+    "sprites",
+    "defold",
+    "gamedev",
+    "ai"
+  ],
+  "author": "Ali Haghayegh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ali-hagha/Pixgen.git"
+  },
+  "homepage": "https://github.com/Ali-hagha/Pixgen#readme",
+  "bugs": {
+    "url": "https://github.com/Ali-hagha/Pixgen/issues"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "pngjs": "^7.0.0",

@@ -1,19 +1,35 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
+import { promisify } from "node:util";
 import { PNG } from "pngjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-import { validatePalette, parseHexColor, parsePaletteProfile } from "../dist/palette.js";
+import { formatCliHelp, parseCliArgs } from "../dist/cli.js";
+import { validatePalette, parseHexColor, parsePaletteProfile, listBuiltinPalettes, getBuiltinPalette } from "../dist/palette.js";
 import { newCanvas, parseSprite, serializeSprite, asciiPreview } from "../dist/sprite.js";
 import * as ops from "../dist/ops.js";
 import { renderScaled, renderSheet } from "../dist/render.js";
+import { packSprites } from "../dist/packer.js";
 import { importPng } from "../dist/importer.js";
 import { Workspace } from "../dist/workspace.js";
-import { exportToDefold, exportPng, extractIniValue, checkAgainstProfile, ATLAS_MARKER } from "../dist/exporter.js";
+import {
+  exportToDefold,
+  exportPng,
+  exportSpritesheet,
+  exportDefoldAtlas,
+  extractIniValue,
+  checkAgainstProfile,
+  ATLAS_MARKER,
+  MULTI_ATLAS_MARKER,
+} from "../dist/exporter.js";
+import { PIXGEN_VERSION } from "../dist/version.js";
+
+const execFileAsync = promisify(execFile);
 
 const PAL = ["#00000000", "#1A1C2C", "#B13E53", "#FFFFFF"];
 
@@ -361,9 +377,16 @@ describe("MCP stdio server end-to-end", () => {
       await client.connect(transport);
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
       assert.deepEqual(names, [
-        "create_sprite", "draw", "export_png", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview", "import_png",
-        "lint_sprite", "load_palette_profile", "preview", "render_sheet", "set_palette", "set_pixels", "set_slice9", "undo",
+        "clone_sprite", "create_sprite", "crop_sprite", "draw", "export_defold_atlas", "export_png",
+        "export_spritesheet", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview",
+        "import_png", "lint_sprite", "list_palettes", "load_palette_profile", "preview", "render_sheet",
+        "resize_sprite", "set_palette", "set_pixels", "set_slice9", "undo",
       ]);
+
+      const promptNames = (await client.listPrompts()).prompts.map((p) => p.name).sort();
+      assert.deepEqual(promptNames, ["create-animation-frames", "create-pixel-sprite", "create-ui-panel"]);
+      const promptRes = await client.getPrompt({ name: "create-pixel-sprite", arguments: { subject: "coin", size: "16x16" } });
+      assert.match(promptRes.messages[0].content.text, /coin/);
 
       const created = await call("create_sprite", { path: "src/potion.pxdef.json", paletteProfile: "palette.json" });
       assert.ok(!created.isError, created.content[0].text);
@@ -445,9 +468,283 @@ describe("MCP stdio server end-to-end", () => {
       });
       assert.ok(!varRes.isError, varRes.content[0].text);
       assert.ok((await fs.stat(path.join(root, "assets/ui/btn_alt.png"))).isFile());
+
+      // Open-source release additions: starter palettes, resize/crop/clone, blit mapColors, spritesheet & Defold atlas
+      const palList = await call("list_palettes", {});
+      assert.ok(!palList.isError);
+      assert.match(palList.content[0].text, /pico8/);
+
+      const presetRes = await call("load_palette_profile", { palettePreset: "gameboy" });
+      assert.ok(!presetRes.isError);
+      assert.match(presetRes.content[0].text, /#0F380FFF/);
+
+      const frame1 = await call("create_sprite", {
+        path: "src/walk_01.pxdef.json",
+        width: 8,
+        height: 8,
+        palettePreset: "pico8",
+      });
+      assert.ok(!frame1.isError, frame1.content[0].text);
+      await call("draw", {
+        path: "src/walk_01.pxdef.json",
+        steps: [{ op: "rect", x: 1, y: 1, width: 4, height: 4, color: 8 }],
+      });
+
+      const cloned = await call("clone_sprite", { src: "src/walk_01.pxdef.json", dest: "src/walk_02.pxdef.json" });
+      assert.ok(!cloned.isError, cloned.content[0].text);
+      await call("draw", {
+        path: "src/walk_02.pxdef.json",
+        steps: [{ op: "shift", dx: 1, dy: 0 }],
+      });
+
+      const sheetRes = await call("export_spritesheet", {
+        paths: ["src/walk_01.pxdef.json", "src/walk_02.pxdef.json"],
+        outputDir: "assets/sheets",
+        sheetName: "walk",
+        layout: "grid",
+        extrude: 1,
+        format: "aseprite-hash",
+        animations: [{ name: "walk", frames: ["walk_01", "walk_02"], fps: 12 }],
+      });
+      assert.ok(!sheetRes.isError, sheetRes.content[0].text);
+      const sheetJson = JSON.parse(await fs.readFile(path.join(root, "assets/sheets/walk.json"), "utf8"));
+      assert.equal(sheetJson.meta.frameTags[0].name, "walk");
+
+      const atlasRes = await call("export_defold_atlas", {
+        outputDir: "assets/atlases",
+        atlasName: "hero",
+        imagesDir: "frames",
+        animations: [{ id: "walk", frames: ["src/walk_01.pxdef.json", "src/walk_02.pxdef.json"], fps: 12 }],
+      });
+      assert.ok(!atlasRes.isError, atlasRes.content[0].text);
+      const atlasText = await fs.readFile(path.join(root, "assets/atlases/hero.atlas"), "utf8");
+      assert.match(atlasText, /id: "walk"/);
+      assert.match(atlasText, /\/assets\/atlases\/frames\/walk_01\.png/);
+
+      const cropped = await call("crop_sprite", { path: "src/walk_01.pxdef.json", padding: 1 });
+      assert.ok(!cropped.isError, cropped.content[0].text);
+      const croppedCanvas = JSON.parse(await fs.readFile(path.join(root, "src/walk_01.pxdef.json"), "utf8"));
+      assert.equal(croppedCanvas.width, 6);
+      assert.equal(croppedCanvas.height, 6);
+
+      const resized = await call("resize_sprite", { path: "src/walk_01.pxdef.json", width: 10, height: 10, anchor: "center" });
+      assert.ok(!resized.isError, resized.content[0].text);
+
+      // Blit from potion (different palette) onto walk_02 using mapColors: "nearest"
+      const blitted = await call("draw", {
+        path: "src/walk_02.pxdef.json",
+        steps: [{ op: "blit", src: "src/potion.pxdef.json", x: 0, y: 0, width: 4, height: 4, mapColors: "nearest" }],
+      });
+      assert.ok(!blitted.isError, blitted.content[0].text);
     } finally {
       await client.close();
       await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
+  it("parses CLI flags and runs --help / --version cleanly", async () => {
+    assert.deepEqual(parseCliArgs([]), { action: "run", root: undefined, strictRoot: undefined });
+    assert.deepEqual(parseCliArgs(["--help"]), { action: "help" });
+    assert.deepEqual(parseCliArgs(["-v"]), { action: "version" });
+    assert.deepEqual(parseCliArgs(["--root", "./proj", "--strict-root"]), {
+      action: "run",
+      root: "./proj",
+      strictRoot: true,
+    });
+    assert.deepEqual(parseCliArgs(["--root=./proj"]), { action: "run", root: "./proj", strictRoot: undefined });
+    assert.throws(() => parseCliArgs(["--unknown"]), /Unknown argument/);
+    assert.throws(() => parseCliArgs(["--root"]), /Missing directory argument/);
+    assert.match(formatCliHelp(), /--strict-root/);
+
+    const verOut = await execFileAsync("node", [path.resolve("dist/index.js"), "--version"]);
+    assert.equal(verOut.stdout.trim(), `pixgen ${PIXGEN_VERSION}`);
+    const helpOut = await execFileAsync("node", [path.resolve("dist/index.js"), "--help"]);
+    assert.match(helpOut.stdout, /PIXGEN_STRICT_ROOT/);
+  });
+
+  it("enforces strictRoot on reads with CLI > env > config precedence", async () => {
+    const outer = await tmp("pixgen-outer-");
+    const root = path.join(outer, "workspace");
+    await fs.mkdir(root, { recursive: true });
+    try {
+      await fs.writeFile(
+        path.join(root, "pixgen.config.json"),
+        JSON.stringify({ root: ".", strictRoot: true })
+      );
+      const outsideSprite = newCanvas("out", 2, 2, PAL);
+      await fs.writeFile(path.join(outer, "secret.pxdef.json"), serializeSprite(outsideSprite));
+
+      const wsStrict = Workspace.discover(root, {});
+      assert.equal(wsStrict.strictRoot, true);
+      assert.equal(wsStrict.root, root);
+      await assert.rejects(() => wsStrict.loadSprite("../secret.pxdef.json"), /Refusing to read/);
+
+      const wsPermissive = Workspace.discover(root, { PIXGEN_STRICT_ROOT: "false" });
+      assert.equal(wsPermissive.strictRoot, false);
+      const loaded = await wsPermissive.loadSprite("../secret.pxdef.json");
+      assert.equal(loaded.name, "out");
+
+      const cliOverride = Workspace.discover(root, { PIXGEN_STRICT_ROOT: "0", PIXGEN_ROOT: outer }, { strictRoot: true });
+      assert.equal(cliOverride.strictRoot, true);
+      assert.equal(cliOverride.root, outer);
+
+      const fallbackRoot = Workspace.discover(root, {}, { strictRoot: true });
+      assert.equal(fallbackRoot.strictRoot, true);
+      assert.equal(fallbackRoot.root, root);
+    } finally {
+      await fs.rm(outer, { recursive: true, force: true });
+    }
+  });
+
+  it("provides valid built-in starter palettes and supports preset: export check", async () => {
+    const presets = listBuiltinPalettes();
+    assert.deepEqual(
+      presets.map((p) => p.key),
+      ["default", "pico8", "sweetie16", "gameboy", "1bit"]
+    );
+    const pico8 = getBuiltinPalette("pico8");
+    assert.equal(pico8.palette.length, 17);
+    assert.throws(() => getBuiltinPalette("missing"), /Unknown palette preset/);
+
+    const ws = new Workspace();
+    const loaded = await ws.loadPaletteProfile("preset:sweetie16");
+    const c = newCanvas("hero", 4, 4, loaded.palette, "preset:sweetie16");
+    ops.setPixels(c, [[0, 0, 2]]);
+    checkAgainstProfile(c, loaded);
+  });
+
+  it("resizes across anchors, crops with slice9 adjustment, and blits with mapColors nearest", () => {
+    const c = newCanvas("box", 4, 4, PAL, undefined, [1, 1, 1, 1]);
+    ops.setPixels(c, [[1, 1, 2], [2, 2, 3]]);
+    ops.resizeCanvas(c, 6, 6, "bottom-right");
+    assert.equal(c.width, 6);
+    assert.equal(c.pixels[3][3], 2);
+    assert.equal(c.pixels[4][4], 3);
+
+    // Shrinking invalidates slice9 unless clearSlice9IfInvalid is set
+    assert.throws(() => ops.resizeCanvas(c, 2, 2, "top-left"), /clearSlice9IfInvalid/);
+    const shrunk = ops.resizeCanvas(c, 2, 2, "center", { clearSlice9IfInvalid: true });
+    assert.equal(shrunk.clearedSlice9, true);
+    assert.equal(c.slice9, undefined);
+
+    const empty = newCanvas("empty", 4, 4, PAL);
+    assert.throws(() => ops.cropToContent(empty), /empty/);
+
+    const trim = newCanvas("panel", 8, 8, PAL, undefined, [3, 3, 3, 3]);
+    ops.rect(trim, 2, 2, 4, 4, 1, true);
+    const cropInfo = ops.cropToContent(trim, 1);
+    assert.equal(cropInfo.width, 6);
+    assert.equal(cropInfo.height, 6);
+    assert.deepEqual(trim.slice9, [2, 2, 2, 2]);
+
+    const src = newCanvas("red", 2, 2, ["#00000000", "#B54055"]);
+    ops.rect(src, 0, 0, 2, 2, 1, true);
+    const dest = newCanvas("dst", 2, 2, PAL);
+    ops.blitCanvas(dest, src, 0, 0, 0, 0, 2, 2, true, "nearest");
+    assert.equal(dest.pixels[0][0], 2); // nearest to #B13E53 in PAL
+  });
+
+  it("packs tight/grid spritesheets with extrude and writes aseprite-array / pixgen JSON", async () => {
+    const dir = await tmp("pixgen-sheet-");
+    const ws = new Workspace({ root: dir });
+    try {
+      const a = newCanvas("big", 6, 6, PAL, undefined, [2, 2, 2, 2]);
+      ops.rect(a, 0, 0, 6, 6, 2, true);
+      const b = newCanvas("small", 2, 4, PAL);
+      ops.rect(b, 0, 0, 2, 4, 3, true);
+
+      const tight = packSprites(
+        [
+          { name: "small", canvas: b },
+          { name: "big", canvas: a },
+        ],
+        { layout: "tight", maxWidth: 10, padding: 1, extrude: 1 }
+      );
+      const tightPng = PNG.sync.read(tight.pngBuffer);
+      const bigFrame = tight.frames.find((f) => f.name === "big");
+      // Extruded pixel just outside top-left of bigFrame matches index 2 (#B13E53)
+      const o = ((bigFrame.y - 1) * tightPng.width + (bigFrame.x - 1)) * 4;
+      assert.equal(tightPng.data[o], 0xb1);
+
+      const res = await exportSpritesheet(
+        ws,
+        [
+          { inputPath: "big.pxdef.json", absPath: path.join(dir, "big.pxdef.json"), displayPath: "big.pxdef.json", canvas: a },
+          { inputPath: "small.pxdef.json", absPath: path.join(dir, "small.pxdef.json"), displayPath: "small.pxdef.json", canvas: b },
+        ],
+        {
+          outputDir: "out",
+          sheetName: "ui",
+          layout: "tight",
+          format: "aseprite-array",
+          animations: [{ name: "seq", frames: ["big", "small"], fps: 5 }],
+        }
+      );
+      const parsed = JSON.parse(await fs.readFile(res.jsonPath, "utf8"));
+      assert.equal(Array.isArray(parsed.frames), true);
+      assert.equal(parsed.frames[0].duration, 200);
+      assert.equal(parsed.meta.slices[0].name, "big");
+      assert.deepEqual(parsed.meta.slices[0].keys[0].center, { x: 2, y: 2, w: 2, h: 2 });
+
+      assert.throws(
+        () =>
+          packSprites([
+            { name: "dup", canvas: a },
+            { name: "dup", canvas: b },
+          ]),
+        /Duplicate sprite name/
+      );
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("exports multi-sprite Defold atlas, deduplicates frames, and respects manual atlas files", async () => {
+    const dir = await tmp("pixgen-atlas-");
+    const ws = new Workspace({ root: dir });
+    try {
+      await fs.writeFile(path.join(dir, "game.project"), "[graphics]\ndefault_texture_min_filter = linear\n");
+      const f1 = newCanvas("idle_1", 4, 4, PAL);
+      const f2 = newCanvas("idle_2", 4, 4, PAL);
+      const icon = newCanvas("gem", 4, 4, PAL);
+
+      const res = await exportDefoldAtlas(ws, {
+        outputDir: "atlases",
+        atlasName: "chars",
+        images: [{ inputPath: "gem.pxdef.json", absPath: path.join(dir, "gem.pxdef.json"), displayPath: "gem.pxdef.json", canvas: icon }],
+        animations: [
+          {
+            id: "idle",
+            frames: [
+              { inputPath: "i1.pxdef.json", absPath: path.join(dir, "i1.pxdef.json"), displayPath: "i1.pxdef.json", canvas: f1 },
+              { inputPath: "i2.pxdef.json", absPath: path.join(dir, "i2.pxdef.json"), displayPath: "i2.pxdef.json", canvas: f2 },
+              { inputPath: "i1.pxdef.json", absPath: path.join(dir, "i1.pxdef.json"), displayPath: "i1.pxdef.json", canvas: f1 },
+            ],
+            fps: 8,
+            playback: "PLAYBACK_LOOP_PINGPONG",
+          },
+        ],
+      });
+      assert.equal(res.imageCount, 3);
+      assert.equal(res.atlasWritten, true);
+      assert.equal(res.projectCheck.isNearest, false);
+      const text = await fs.readFile(res.atlasPath, "utf8");
+      assert.ok(text.startsWith(MULTI_ATLAS_MARKER));
+      assert.match(text, /playback: PLAYBACK_LOOP_PINGPONG/);
+
+      // Manual atlas protection
+      await fs.writeFile(res.atlasPath, "# hand-edited atlas\n");
+      const kept = await exportDefoldAtlas(ws, {
+        outputDir: "atlases",
+        atlasName: "chars",
+        images: [{ inputPath: "gem.pxdef.json", absPath: path.join(dir, "gem.pxdef.json"), displayPath: "gem.pxdef.json", canvas: icon }],
+      });
+      assert.equal(kept.atlasWritten, false);
+      assert.equal(await fs.readFile(res.atlasPath, "utf8"), "# hand-edited atlas\n");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
     }
   });
 });
