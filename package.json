@@ -1,6 +1,6 @@
 {
   "name": "pixgen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AI-Agent Pixel Art Studio MCP Server for games and Defold",
   "type": "module",
   "main": "dist/index.js",
