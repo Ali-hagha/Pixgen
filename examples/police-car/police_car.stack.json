@@ -1,0 +1,94 @@
+{
+  "format": "pixgen-stack",
+  "version": 1,
+  "name": "police_car",
+  "image": "police_car.png",
+  "direction": "horizontal",
+  "sliceCount": 10,
+  "sliceWidth": 32,
+  "sliceHeight": 32,
+  "layerSpacing": 1,
+  "yScale": 0.72,
+  "frames": [
+    {
+      "z": 0,
+      "name": "00_slice_00",
+      "x": 0,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 1,
+      "name": "01_slice_01",
+      "x": 32,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 2,
+      "name": "02_slice_02",
+      "x": 64,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 3,
+      "name": "03_slice_03",
+      "x": 96,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 4,
+      "name": "04_slice_04",
+      "x": 128,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 5,
+      "name": "05_slice_05",
+      "x": 160,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 6,
+      "name": "06_slice_06",
+      "x": 192,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 7,
+      "name": "07_slice_07",
+      "x": 224,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 8,
+      "name": "08_slice_08",
+      "x": 256,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "z": 9,
+      "name": "09_slice_09",
+      "x": 288,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    }
+  ]
+}

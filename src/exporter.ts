@@ -5,6 +5,7 @@ import { packSprites, type PackLayout } from "./packer.js";
 import type { PaletteProfile } from "./palette.js";
 import { renderPngBuffer } from "./render.js";
 import { cloneCanvas } from "./sprite.js";
+import { checkStackProjection, checkStackSlices, DEFAULT_LAYER_SPACING, DEFAULT_Y_SCALE } from "./stack.js";
 import { PIXGEN_VERSION } from "./version.js";
 import type { Workspace } from "./workspace.js";
 import type { CanvasState, DefoldProjectCheckResult, ExportResult } from "./types.js";
@@ -404,6 +405,78 @@ export async function exportSpritesheet(
   );
 
   return { pngPath, jsonPath, width: packed.width, height: packed.height, frameCount: packed.frames.length };
+}
+
+/** Widest or tallest stack strip: a texture size most GPUs support. */
+export const MAX_STACK_STRIP = 4096;
+
+export interface ExportStackOptions {
+  outputDir: string;
+  name: string;
+  direction?: "horizontal" | "vertical";
+  extrude?: number;
+  layerSpacing?: number;
+  yScale?: number;
+}
+
+export interface StackExportResult {
+  pngPath: string;
+  jsonPath: string;
+  width: number;
+  height: number;
+  sliceCount: number;
+}
+
+/**
+ * Writes a sprite stack (slices ordered bottom to top) as one 1x strip `<name>.png`, plus `<name>.stack.json` with each
+ * slice's position and the suggested projection. The same sprite may appear at several heights.
+ */
+export async function exportStack(
+  ws: Workspace,
+  slices: CanvasState[],
+  opts: ExportStackOptions
+): Promise<StackExportResult> {
+  const name = checkName(opts.name);
+  checkStackSlices(slices);
+  const layerSpacing = opts.layerSpacing ?? DEFAULT_LAYER_SPACING;
+  const yScale = opts.yScale ?? DEFAULT_Y_SCALE;
+  checkStackProjection(layerSpacing, yScale);
+  const direction = opts.direction ?? "horizontal";
+  const extrude = opts.extrude ?? 0;
+
+  const side = direction === "horizontal" ? slices[0].width : slices[0].height;
+  const length = (side + extrude * 2) * slices.length;
+  if (length > MAX_STACK_STRIP) {
+    throw new Error(
+      `The strip would be ${length}px long; the limit is ${MAX_STACK_STRIP}px. Use export_spritesheet with columns instead.`
+    );
+  }
+
+  const packed = packSprites(
+    // The position makes each name unique, so one sprite can be reused at several heights
+    slices.map((canvas, z) => ({ name: `${String(z).padStart(2, "0")}_${canvas.name}`, canvas })),
+    { layout: "grid", columns: direction === "horizontal" ? slices.length : 1, extrude }
+  );
+  const image = `${name}.png`;
+  const pngPath = await ws.writeFile(path.join(opts.outputDir, image), packed.pngBuffer);
+  const meta = {
+    format: "pixgen-stack",
+    version: 1,
+    name,
+    image,
+    direction,
+    sliceCount: slices.length,
+    sliceWidth: slices[0].width,
+    sliceHeight: slices[0].height,
+    layerSpacing,
+    yScale,
+    frames: packed.frames.map((f, z) => ({ z, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })),
+  };
+  const jsonPath = await ws.writeFile(
+    path.join(opts.outputDir, `${name}.stack.json`),
+    JSON.stringify(meta, null, 2) + "\n"
+  );
+  return { pngPath, jsonPath, width: packed.width, height: packed.height, sliceCount: slices.length };
 }
 
 export type DefoldPlayback =

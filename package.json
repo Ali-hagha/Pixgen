@@ -19,6 +19,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "npm run build && node --test test/*.test.mjs",
+    "example:police-car": "npm run build && node examples/police-car/build.mjs",
+    "example:sports-car": "npm run build && node examples/sports-car/build.mjs",
     "prepublishOnly": "npm test"
   },
   "keywords": [

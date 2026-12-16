@@ -1,0 +1,19 @@
+{
+  "name": "police-car",
+  "colors": [
+    { "name": "outline", "hex": "#141824" },
+    { "name": "tire", "hex": "#10131C" },
+    { "name": "rim", "hex": "#AEBBCB" },
+    { "name": "body_black", "hex": "#34405E" },
+    { "name": "body_black_hi", "hex": "#4C5C82" },
+    { "name": "body_white", "hex": "#EEF2F7" },
+    { "name": "body_white_sh", "hex": "#C2CCD9" },
+    { "name": "chrome", "hex": "#B8C4D4" },
+    { "name": "glass", "hex": "#3A6A96" },
+    { "name": "glass_light", "hex": "#6EC6E8" },
+    { "name": "headlight", "hex": "#FFE169" },
+    { "name": "taillight", "hex": "#E63946" },
+    { "name": "siren_red", "hex": "#FF2A4B" },
+    { "name": "siren_blue", "hex": "#2D8CFF" }
+  ]
+}

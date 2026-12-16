@@ -2,6 +2,13 @@
 
 An MCP server for authoring indexed pixel art and exporting production-ready sprites, animations, spritesheets, and Defold atlases.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/police-car/police_car.gif" alt="A pixel-art police car turning in a full circle" width="300">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="300">
+  <br>
+  <em>Flat sprites, drawn and stacked with Pixgen's tools. See how the <a href="https://github.com/Ali-hagha/Pixgen/tree/main/examples/police-car">police car</a> and <a href="https://github.com/Ali-hagha/Pixgen/tree/main/examples/sports-car">sports car</a> are made.</em>
+</p>
+
 AI agents draw by calling structured tools against readable `.pxdef.json` sprite files, so sprites can be inspected visually, diffed cleanly in git, reused across animations/variants, and exported at native 1x resolution to any game engine.
 
 ## Installation & MCP Client Setup
@@ -114,6 +121,7 @@ Or use built-in starter presets via `palettePreset` (`default`, `pico8`, `sweeti
 | `create_sprite` | Create a new sprite (default 16x16, max 128x128, optional `slice9`) using a `paletteProfile`, `palettePreset`, or hex `palette` list |
 | `set_palette` | Replace a sprite's palette from a `paletteProfile`, `palettePreset`, or hex `colors` list |
 | `list_palettes` | List built-in starter palette presets (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`) with indices, hex codes, and names |
+| `create_palette` | Create a shared palette file from named colours and list each colour's index |
 | `load_palette_profile` | Inspect a palette JSON file or built-in `palettePreset` with symbol/index mappings |
 | `set_slice9` | Set or clear 9-slice insets `[left, top, right, bottom]` for UI panels/buttons |
 | `set_pixels` | Set `[[x, y, colorIndex], ...]` strictly inside canvas bounds |
@@ -126,10 +134,13 @@ Or use built-in starter presets via `palettePreset` (`default`, `pico8`, `sweeti
 | `get_ascii_preview` | Render a coordinate-ruler ASCII view of the sprite |
 | `preview` | Return a zoomed PNG image with optional pixel grid, checkerboard/solid background, greyscale check, and `slice9` guides |
 | `render_sheet` | Render multiple sprites side-by-side on a shared background for visual review (optionally saving a PNG) |
+| `create_stack` | Draw a whole sprite stack in one call (slices can build on earlier ones or repeat) and return an image of it at 8 angles, with a warning for details too thin to show at every angle |
+| `preview_stack` | Preview same-size slices as one turning 3D-looking object (a sprite stack) at several angles, optionally saving a PNG and a looping GIF; gives the same thin-detail warnings |
 | `lint_sprite` | Report 1px orphan noise, bounding box, fill ratio, colour count, and luminance contrast spread |
 | `export_png` | Export `<spriteName>.png` at 1x native resolution |
 | `export_variants` | Export colour-swapped PNG variants (and optional `.pxdef.json` sources) from one template sprite |
 | `export_spritesheet` | Pack 1–200 sprites at 1x (`grid` or `tight` shelf packing, `padding`, `extrude`) into `<sheetName>.png` + `<sheetName>.json` (`pixgen`, `aseprite-hash`, or `aseprite-array` formats, with animations & slice9 metadata) |
+| `export_stack` | Export a sprite stack as one 1x strip `<name>.png` + `<name>.stack.json` with slice positions and projection settings |
 | `export_to_defold` | Export `<spriteName>.png` + single-image `<spriteName>.atlas` (`extrude_borders: 2`) with Defold `game.project` nearest-filter check |
 | `export_defold_atlas` | Export multiple static images and flipbook `animations` into deduplicated native PNGs + one combined Defold `<atlasName>.atlas` |
 | `import_png` | Convert an external PNG back into a `.pxdef.json` sprite using a palette file, preset, or hex list |
@@ -141,6 +152,12 @@ Pixgen registers built-in workflow prompts clients can invoke directly:
 - `create-pixel-sprite` — Guides palette selection, silhouette blocking, shading, outlines, visual preview + linting, and export.
 - `create-ui-panel` — Guides 9-slice setup, stepped bevel panels, guide previews, and variant generation.
 - `create-animation-frames` — Guides frame creation via `clone_sprite`, consistency checks via `render_sheet`, and spritesheet/Defold atlas export.
+- `create-sprite-stack` — Guides proportions, palette setup, drawing every slice with `create_stack`, refining with `preview_stack`, and export.
+
+## Examples
+
+- [Police car](https://github.com/Ali-hagha/Pixgen/tree/main/examples/police-car) — a 10-slice sprite stack built entirely through Pixgen's MCP tools. Rebuild it with `npm run example:police-car`.
+- [Sports car](https://github.com/Ali-hagha/Pixgen/tree/main/examples/sports-car) — a more detailed 13-slice stack at 64x64. Rebuild it with `npm run example:sports-car`.
 
 ## License
 

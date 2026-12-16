@@ -1,0 +1,17 @@
+{
+  "name": "sports-car",
+  "colors": [
+    { "name": "carbon", "hex": "#1B1C26" },
+    { "name": "tire", "hex": "#101118" },
+    { "name": "rim", "hex": "#A9B4C2" },
+    { "name": "red", "hex": "#D92638" },
+    { "name": "red_sh", "hex": "#A3182F" },
+    { "name": "red_hi", "hex": "#F5545A" },
+    { "name": "stripe", "hex": "#F6F1E7" },
+    { "name": "glass", "hex": "#2B3B57" },
+    { "name": "glass_light", "hex": "#83BFE0" },
+    { "name": "chrome", "hex": "#E3E8EF" },
+    { "name": "headlight", "hex": "#FFF0A3" },
+    { "name": "taillight", "hex": "#FF9C4A" }
+  ]
+}

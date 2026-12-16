@@ -377,14 +377,14 @@ describe("MCP stdio server end-to-end", () => {
       await client.connect(transport);
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
       assert.deepEqual(names, [
-        "clone_sprite", "create_sprite", "crop_sprite", "draw", "export_defold_atlas", "export_png",
-        "export_spritesheet", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview",
-        "import_png", "lint_sprite", "list_palettes", "load_palette_profile", "preview", "render_sheet",
+        "clone_sprite", "create_palette", "create_sprite", "create_stack", "crop_sprite", "draw", "export_defold_atlas", "export_png",
+        "export_spritesheet", "export_stack", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview",
+        "import_png", "lint_sprite", "list_palettes", "load_palette_profile", "preview", "preview_stack", "render_sheet",
         "resize_sprite", "set_palette", "set_pixels", "set_slice9", "undo",
       ]);
 
       const promptNames = (await client.listPrompts()).prompts.map((p) => p.name).sort();
-      assert.deepEqual(promptNames, ["create-animation-frames", "create-pixel-sprite", "create-ui-panel"]);
+      assert.deepEqual(promptNames, ["create-animation-frames", "create-pixel-sprite", "create-sprite-stack", "create-ui-panel"]);
       const promptRes = await client.getPrompt({ name: "create-pixel-sprite", arguments: { subject: "coin", size: "16x16" } });
       assert.match(promptRes.messages[0].content.text, /coin/);
 

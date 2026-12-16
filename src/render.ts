@@ -18,7 +18,7 @@ export interface ScaledOptions {
   showSlice9?: boolean;
 }
 
-function gray(c: RGBA): RGBA {
+export function gray(c: RGBA): RGBA {
   const l = Math.round(0.299 * c.r + 0.587 * c.g + 0.114 * c.b);
   return { r: l, g: l, b: l, a: c.a };
 }
@@ -31,8 +31,8 @@ function put(png: PNG, x: number, y: number, c: RGBA): void {
   png.data[o + 3] = c.a;
 }
 
-const CHECK_A: RGBA = { r: 0x3a, g: 0x3a, b: 0x44, a: 255 };
-const CHECK_B: RGBA = { r: 0x50, g: 0x50, b: 0x5c, a: 255 };
+export const CHECK_A: RGBA = { r: 0x3a, g: 0x3a, b: 0x44, a: 255 };
+export const CHECK_B: RGBA = { r: 0x50, g: 0x50, b: 0x5c, a: 255 };
 const GRID: RGBA = { r: 0x00, g: 0x00, b: 0x00, a: 90 };
 const SLICE_GUIDE: RGBA = { r: 0x00, g: 0xe5, b: 0xff, a: 200 };
 

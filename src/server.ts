@@ -7,11 +7,13 @@ import {
   exportDefoldAtlas,
   exportPng,
   exportSpritesheet,
+  exportStack,
   exportToDefold,
   exportVariants,
   type DefoldPlayback,
   type SpritesheetInputSprite,
 } from "./exporter.js";
+import { gifDelayCs } from "./gif.js";
 import { importPng } from "./importer.js";
 import {
   applyStep,
@@ -24,9 +26,21 @@ import {
   type DrawStep,
   type ResizeAnchor,
 } from "./ops.js";
-import { DEFAULT_PALETTE, getBuiltinPalette, listBuiltinPalettes, PRESET_PREFIX } from "./palette.js";
+import { DEFAULT_PALETTE, getBuiltinPalette, listBuiltinPalettes, parsePaletteProfile, PRESET_PREFIX } from "./palette.js";
 import { renderScaled, renderSheet } from "./render.js";
 import { asciiPreview, cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS, validateSlice9 } from "./sprite.js";
+import {
+  DEFAULT_LAYER_SPACING,
+  DEFAULT_STACK_BACKGROUND,
+  DEFAULT_Y_SCALE,
+  evenAngles,
+  findThinDetails,
+  MAX_STACK_FRAMES,
+  MAX_STACK_SLICES,
+  renderStackGif,
+  renderStackTurntable,
+  type StackOptions,
+} from "./stack.js";
 import type { CanvasState, PixelTuple, Slice9Insets } from "./types.js";
 import { UNDO_DEPTH, Workspace } from "./workspace.js";
 import { PIXGEN_VERSION } from "./version.js";
@@ -68,6 +82,10 @@ function defaultName(spritePath: string): string {
   return path.basename(spritePath).replace(/\.pxdef\.json$/i, "").replace(/\.json$/i, "");
 }
 
+function angleList(angles: number[]): string {
+  return angles.map((d) => `${Math.round(d * 10) / 10}°`).join(", ");
+}
+
 const pathArg = z
   .string()
   .min(1)
@@ -76,6 +94,40 @@ const int = () => z.number().int();
 const color = () => int().min(0).describe("Palette index (0 = transparent)");
 
 const slice9Schema = z.tuple([int().min(0), int().min(0), int().min(0), int().min(0)]).describe("9-slice insets [left, top, right, bottom]");
+
+const stackPathsArg = z
+  .array(pathArg)
+  .min(1)
+  .max(MAX_STACK_SLICES)
+  .describe("Slice sprites ordered bottom to top, all the same size. A path may repeat.");
+const layerSpacingArg = z
+  .number()
+  .min(0.5)
+  .max(4)
+  .optional()
+  .default(DEFAULT_LAYER_SPACING)
+  .describe("Screen pixels between slices at 1x");
+const yScaleArg = z
+  .number()
+  .min(0.25)
+  .max(1)
+  .optional()
+  .default(DEFAULT_Y_SCALE)
+  .describe("Vertical squash from the camera angle; 1 = straight down");
+
+const stackLookArgs = {
+  layerSpacing: layerSpacingArg,
+  yScale: yScaleArg,
+  fillGaps: z.boolean().optional().default(true).describe("Repeat slices so layerSpacing above 1 leaves no gaps"),
+  groundShadow: z.boolean().optional().default(true),
+  background: z
+    .string()
+    .optional()
+    .default(DEFAULT_STACK_BACKGROUND)
+    .describe('Opaque hex colour, "checker" or "transparent"'),
+  grayscale: z.boolean().optional().default(false).describe("Check light/dark contrast without colour"),
+  scale: int().min(1).max(16).optional().default(4),
+};
 
 const stepSchema = z.discriminatedUnion("op", [
   z.object({
@@ -161,8 +213,21 @@ const stepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("clear") }),
 ]);
 
+/** Sent to clients on connection, so agents learn the workflow without a user picking a prompt. */
+const INSTRUCTIONS = [
+  "Pixgen draws indexed pixel art. Sprites are small files; pixels are palette indices, (0, 0) is top-left, 0 is transparent.",
+  "",
+  "Usual order: choose a palette (list_palettes, or create_palette for your own), create_sprite, draw, then look at the result with preview and fix it before exporting. Always look: drawing without previewing gives poor art.",
+  "",
+  "3D-looking objects that turn (sprite stacks): flat horizontal slices drawn bottom to top, each a little higher on screen. Use create_palette, then create_stack to draw every slice and see the result in one call; fix single slices with draw and check with preview_stack.",
+  "- Height on screen is about slices x layerSpacing. Real objects are often lower than expected: a car about 28px wide needs roughly 13 slices.",
+  "- Centre the object on the canvas with its front facing up (y = 0), so it turns in place.",
+  "- Walls are the edges of slices. Put side details (wheels, windows, lights) on the outermost pixels, at least 2px deep, or they flicker when turned.",
+  "- A slice hides whatever is under it. Make upper slices smaller to show the tops of lower ones, such as a hood in front of a cabin.",
+].join("\n");
+
 export function createPixgenServer(ws: Workspace = Workspace.discover()): McpServer {
-  const server = new McpServer({ name: "pixgen", version: PIXGEN_VERSION });
+  const server = new McpServer({ name: "pixgen", version: PIXGEN_VERSION }, { instructions: INSTRUCTIONS });
 
   /** Loads a sprite, applies fn to a copy, saves it (with undo), and reports. Nothing changes if fn throws. */
   async function edit(p: string, fn: (c: CanvasState) => string): Promise<ToolResult> {
@@ -171,6 +236,25 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
     const summary = fn(work);
     const abs = await ws.saveSprite(p, work);
     return text(`${summary} Saved ${ws.display(abs)}.`);
+  }
+
+  async function loadBlitSources(steps: DrawStep[]): Promise<Map<string, CanvasState>> {
+    const sources = new Map<string, CanvasState>();
+    for (const s of steps) {
+      if (s.op === "blit" && !sources.has(s.src)) sources.set(s.src, await ws.loadSprite(s.src));
+    }
+    return sources;
+  }
+
+  /** Applies every step to c, returning what each one did. c may be half-drawn if this throws. */
+  function applySteps(c: CanvasState, steps: DrawStep[], sources: Map<string, CanvasState>): string[] {
+    return steps.map((s, i) => {
+      try {
+        return `${s.op} ${applyStep(c, s, sources)}`;
+      } catch (err) {
+        throw new Error(`Step ${i + 1} (${s.op}) failed, nothing was changed: ${(err as Error).message}`);
+      }
+    });
   }
 
   async function paletteFor(args: { palette?: string[]; paletteProfile?: string; palettePreset?: string }) {
@@ -333,23 +417,8 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
     },
     safe(async (a) => {
       const steps = a.steps as DrawStep[];
-      const resolvedSources = new Map<string, CanvasState>();
-      for (const s of steps) {
-        if (s.op === "blit" && !resolvedSources.has(s.src)) {
-          resolvedSources.set(s.src, await ws.loadSprite(s.src));
-        }
-      }
-      return edit(a.path, (c) => {
-        const parts: string[] = [];
-        steps.forEach((s, i) => {
-          try {
-            parts.push(`${s.op} ${applyStep(c, s, resolvedSources)}`);
-          } catch (err) {
-            throw new Error(`Step ${i + 1} (${s.op}) failed, nothing was changed: ${(err as Error).message}`);
-          }
-        });
-        return `Applied ${steps.length} step(s): ${parts.join(", ")} pixel(s).`;
-      });
+      const sources = await loadBlitSources(steps);
+      return edit(a.path, (c) => `Applied ${steps.length} step(s): ${applySteps(c, steps, sources).join(", ")} pixel(s).`);
     })
   );
 
@@ -533,6 +602,44 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
   );
 
   server.registerTool(
+    "create_palette",
+    {
+      description:
+        "Create a palette file of named colours that many sprites can share through paletteProfile. Returns the index of " +
+        "each colour, for use in draw steps. Index 0 (transparent) is added for you. Refuses to replace an existing file " +
+        "unless overwrite is true.",
+      inputSchema: {
+        path: z
+          .string()
+          .min(1)
+          .regex(/(?<!\.pxdef)\.json$/i, "must end in .json (and not .pxdef.json, which is for sprites)")
+          .describe("Palette file, e.g. art/palette.json"),
+        name: z.string().min(1).optional().describe("Palette name (default: the file name)"),
+        colors: z
+          .array(z.object({ name: z.string().min(1), hex: z.string() }))
+          .min(1)
+          .max(SYMBOLS.length - 1)
+          .describe('Opaque, unique colours, e.g. [{"name": "outline", "hex": "#1A1C2C"}]'),
+        overwrite: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Sprites keep the colours they were made with: run set_palette on them after changing a palette"),
+      },
+    },
+    safe(async (a) => {
+      const abs = await assertWritable(a.path, a.overwrite);
+      const content = JSON.stringify({ name: a.name ?? defaultName(a.path), colors: a.colors }, null, 2) + "\n";
+      const p = parsePaletteProfile(content, "palette");
+      await ws.writeFile(a.path, content);
+      return text(
+        `Created palette '${p.name}' at ${ws.display(abs)} (${p.palette.length} entries):\n` +
+          p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")
+      );
+    })
+  );
+
+  server.registerTool(
     "load_palette_profile",
     {
       description:
@@ -682,6 +789,40 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
   );
 
   server.registerTool(
+    "export_stack",
+    {
+      description:
+        "Export a sprite stack for engines that draw the slices themselves: one 1x strip <name>.png (bottom slice first) " +
+        "plus <name>.stack.json with slice positions, layerSpacing and yScale.",
+      inputSchema: {
+        paths: stackPathsArg,
+        outputDir: z.string().min(1),
+        name: z.string().min(1),
+        direction: z.enum(["horizontal", "vertical"]).optional().default("horizontal"),
+        extrude: int().min(0).max(8).optional().default(0),
+        layerSpacing: layerSpacingArg,
+        yScale: yScaleArg,
+      },
+    },
+    safe(async (a) => {
+      const slices = await Promise.all(a.paths.map((p) => loadForExport(p)));
+      const r = await exportStack(ws, slices, {
+        outputDir: a.outputDir,
+        name: a.name,
+        direction: a.direction,
+        extrude: a.extrude,
+        layerSpacing: a.layerSpacing,
+        yScale: a.yScale,
+      });
+      return text(
+        `Exported a stack of ${r.sliceCount} slice(s) (${r.width}x${r.height}, ${a.direction}):\n` +
+          `  PNG:  ${ws.display(r.pngPath)}\n` +
+          `  JSON: ${ws.display(r.jsonPath)}`
+      );
+    })
+  );
+
+  server.registerTool(
     "export_defold_atlas",
     {
       description:
@@ -744,6 +885,195 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
         ...defoldStatusLines(r.projectCheck, r.warnings),
       ];
       return text(lines.join("\n"));
+    })
+  );
+
+  /** Lines warning about details too thin to survive turning. paths[z] is the file drawn at layer z. */
+  async function thinDetailLines(slices: CanvasState[], paths: string[], look: StackOptions): Promise<string[]> {
+    const found = findThinDetails(slices, look);
+    if (!found) return ["Not checked for details that disappear when turned: the stack is too large."];
+    if (found.length === 0) return [];
+    const shown = 12;
+    const range = (a: number, b: number) => (a === b ? `${a}` : `${a}..${b}`);
+    const lines: string[] = [];
+    for (const d of found.slice(0, shown)) {
+      const slice = slices[d.firstSlice];
+      let label = `colour ${d.colorIndex} (${d.hex})`;
+      if (slice.paletteProfile) {
+        try {
+          const profile = await ws.loadPaletteProfile(slice.paletteProfile);
+          if (profile.palette[d.colorIndex] === d.hex) label = `${profile.names[d.colorIndex]} [${d.colorIndex}]`;
+        } catch {
+          // the hex colour is enough
+        }
+      }
+      // The box alone can look thick enough when the shape inside it isn't
+      let shape = "";
+      if (d.missing && d.missing.length <= 6) {
+        shape = ` (that box has gaps: also fill ${d.missing.map(([x, y]) => `[${x}, ${y}]`).join(", ")})`;
+      } else if (d.x1 > d.x0 && d.y1 > d.y0) {
+        shape = " (a 1px line inside that box)";
+      }
+      const files = new Set(paths.slice(d.firstSlice, d.lastSlice + 1).map((p) => defaultName(p)));
+      lines.push(
+        `  - ${label} at x=${range(d.x0, d.x1)}, y=${range(d.y0, d.y1)}${shape} in ${[...files].join(", ")}: ` +
+          `mostly disappears at ${angleList(d.angles)}`
+      );
+    }
+    if (found.length > shown) lines.push(`  - and ${found.length - shown} more`);
+    return [
+      `WARNING: ${found.length} detail(s) are only 1px thin and drop out at some angles. Fix them with draw by making ` +
+        "each at least 2px deep, towards the middle of the object, in every slice listed. Then run preview_stack again:",
+      ...lines,
+    ];
+  }
+
+  server.registerTool(
+    "create_stack",
+    {
+      description:
+        "Draw a whole sprite stack in one call and see it turned: a 3D-looking object made of flat horizontal slices. " +
+        "Writes slice_00.pxdef.json (bottom), slice_01... into dir and returns an image at 8 angles. If anything fails, " +
+        "no files are written. Centre the object with its front facing up. Put side details on the outermost pixels, at " +
+        "least 2px deep; the reply warns about any that disappear at some angles. Afterwards, fix slices with draw and check with preview_stack.",
+      inputSchema: {
+        dir: z.string().min(1).describe("Folder for the slices, e.g. art/truck/slices"),
+        width: int().min(1).max(MAX_CANVAS_SIZE).optional().default(32),
+        height: int().min(1).max(MAX_CANVAS_SIZE).optional().default(32).describe("Canvas height of each slice (the object's length)"),
+        paletteProfile: z.string().optional().describe("Palette file path (see create_palette)"),
+        palettePreset: z.string().optional().describe("Built-in starter palette key, e.g. pico8"),
+        palette: z.array(z.string()).optional().describe("Hex list; index 0 must be #00000000"),
+        slices: z
+          .array(
+            z.object({
+              from: int().min(0).optional().describe("Start from a copy of this earlier slice (0 = first in this list)"),
+              steps: z.array(stepSchema).max(200).optional().describe("Drawing steps, the same as in the draw tool"),
+              repeat: int().min(1).max(MAX_STACK_SLICES).optional().describe("Use this slice for several layers (default 1)"),
+            })
+          )
+          .min(1)
+          .max(MAX_STACK_SLICES)
+          .describe("Slices from bottom to top"),
+        ...stackLookArgs,
+        overwrite: z.boolean().optional().default(false).describe("Replace slice files that already exist"),
+      },
+    },
+    safe(async (a) => {
+      const pal = await paletteFor(a);
+      const canvases: CanvasState[] = [];
+      const files: string[] = [];
+      const order: number[] = [];
+      for (const [n, spec] of a.slices.entries()) {
+        const steps = (spec.steps ?? []) as DrawStep[];
+        const name = `slice_${String(n).padStart(2, "0")}`;
+        if (spec.from !== undefined && spec.from >= n) {
+          throw new Error(`Slice ${n}: from must be an earlier slice (below ${n}), got ${spec.from}.`);
+        }
+        if (spec.from === undefined && steps.length === 0) throw new Error(`Slice ${n} needs steps, from, or both.`);
+        const canvas =
+          spec.from === undefined
+            ? newCanvas(name, a.width, a.height, pal.palette, pal.profile)
+            : { ...cloneCanvas(canvases[spec.from]), name };
+        try {
+          applySteps(canvas, steps, await loadBlitSources(steps));
+        } catch (err) {
+          throw new Error(`Slice ${n}: ${(err as Error).message}`);
+        }
+        canvases.push(canvas);
+        files.push(path.join(a.dir, `${name}.pxdef.json`));
+        for (let i = 0; i < (spec.repeat ?? 1); i++) order.push(n);
+      }
+
+      // Everything that can fail comes before the first write
+      const angles = evenAngles(8);
+      const layers = order.map((n) => canvases[n]);
+      const png = renderStackTurntable(layers, angles, a);
+      const warnings = await thinDetailLines(layers, order.map((n) => files[n]), a);
+      const targets: string[] = [];
+      for (const f of files) targets.push(await assertWritable(f, a.overwrite));
+      for (const [n, f] of files.entries()) await ws.saveSprite(f, canvases[n]);
+
+      const shown = targets.map((t) => ws.display(t));
+      const lines = [
+        `Created ${files.length} slice file(s), ${order.length} layer(s) tall. Angles shown: ${angleList(angles)}.`,
+        `Paths for preview_stack and export_stack, bottom to top:`,
+        JSON.stringify(order.map((n) => shown[n])),
+        ...warnings,
+      ];
+      const written = new Set(targets.map((t) => path.basename(t)));
+      const extra = (await fs.readdir(path.dirname(targets[0])))
+        .filter((f) => /^slice_\d+\.pxdef\.json$/.test(f) && !written.has(f))
+        .sort();
+      if (extra.length) lines.push(`Note: older slices are still in this folder and aren't part of this stack: ${extra.join(", ")}.`);
+      return {
+        content: [
+          { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+          { type: "text", text: lines.join("\n") },
+        ],
+      };
+    })
+  );
+
+  server.registerTool(
+    "preview_stack",
+    {
+      description:
+        "Preview a sprite stack: same-size slices drawn bottom to top and turned, so flat sprites read as one 3D object. " +
+        "To draw a new stack, use create_stack. Warns about details so thin that they disappear at some angles. " +
+        "Returns an image of the object at several angles. Can also write that PNG (outPath) and a looping GIF of a full turn (outGifPath).",
+      inputSchema: {
+        paths: stackPathsArg,
+        frames: int().min(1).max(MAX_STACK_FRAMES).optional().describe("Evenly spaced angles to show (default 8)"),
+        angles: z
+          .array(z.number())
+          .min(1)
+          .max(MAX_STACK_FRAMES)
+          .optional()
+          .describe("Exact angles in degrees, clockwise (instead of frames)"),
+        ...stackLookArgs,
+        columns: int().min(1).optional().default(4),
+        outPath: z.string().min(1).optional().describe("Also write the PNG here"),
+        outGifPath: z.string().min(1).optional().describe("Also write a looping GIF of a full turn here"),
+        gifFrames: int().min(2).max(MAX_STACK_FRAMES).optional().default(24),
+        fps: z.number().min(1).max(60).optional().default(12.5).describe("GIF speed"),
+      },
+    },
+    safe(async (a) => {
+      if (a.frames !== undefined && a.angles) throw new Error("Give either frames or angles, not both.");
+      const slices = await Promise.all(a.paths.map((p) => ws.loadSprite(p)));
+      const angles = a.angles ?? evenAngles(a.frames ?? 8);
+      const look = {
+        layerSpacing: a.layerSpacing,
+        yScale: a.yScale,
+        fillGaps: a.fillGaps,
+        groundShadow: a.groundShadow,
+        background: a.background,
+        grayscale: a.grayscale,
+        scale: a.scale,
+      };
+      // Render everything before writing, so a failure leaves no files behind
+      const png = renderStackTurntable(slices, angles, { ...look, columns: a.columns });
+      const warnings = await thinDetailLines(slices, a.paths, look);
+      const gif = a.outGifPath ? renderStackGif(slices, { ...look, frames: a.gifFrames, fps: a.fps }) : undefined;
+      const lines = [
+        `Stack of ${slices.length} slice(s) at ${a.scale}x, angles (left to right, top to bottom): ` +
+          `${angleList(angles)}.`,
+      ];
+      if (a.outPath) lines.push(`  PNG: ${ws.display(await ws.writeFile(a.outPath, png))}`);
+      if (a.outGifPath && gif) {
+        const fps = Math.round(1000 / gifDelayCs(a.fps)) / 10;
+        lines.push(
+          `  GIF: ${ws.display(await ws.writeFile(a.outGifPath, gif))} ` +
+            `(${a.gifFrames} frames at ${fps} fps, ${Math.ceil(gif.length / 1024)} KB)`
+        );
+      }
+      lines.push(...warnings);
+      return {
+        content: [
+          { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+          { type: "text", text: lines.join("\n") },
+        ],
+      };
     })
   );
 
@@ -857,7 +1187,7 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
                 "Follow this workflow carefully:",
                 `1. Palette: ${palNote}`,
                 `2. Setup: Call \`create_sprite\` at ${size} (do not mix raw hexes outside the palette).`,
-                "3. Silhouette & massing: Block out the primary silhouette cleanly using `draw` (`pixmap`, `fill_ellipse`, `polygon`, or `fill_rect`), keeping 1-2 px transparent margin if an outline will be added.",
+                "3. Silhouette & massing: Block out the primary silhouette cleanly using `draw` (`pixmap`, `ellipse`, `rect`, `rounded_rect`, or `line` + `fill`), keeping 1-2 px transparent margin if an outline will be added.",
                 "4. Shading & highlights: Add form volume (top-left light source convention unless specified) using midtones, core shadows, and 1-2px specular accents; avoid noisy dithering or orphan 1px pixels.",
                 "5. Outline: Apply `outline` or `sel_outline` (or intentional dark silhouette edges) so the sprite reads against varied backgrounds.",
                 "6. Inspect & lint: Call BOTH `preview` (scale >= 8) and `lint_sprite` to verify readability, contrast, fill ratio, and orphan count.",
@@ -934,6 +1264,48 @@ export function createPixgenServer(ws: Workspace = Workspace.discover()): McpSer
                 "3. Modify poses per frame using `draw` (use `shift`, `blit`, `pixmap`, and `sel_outline`) keeping feet/pivot anchored consistently.",
                 "4. Review all frames side-by-side at scale with `render_sheet` (plus `lint_sprite` per frame) to catch silhouette jumps or jitter.",
                 "5. Export the sequence using `export_spritesheet` (e.g. layout `grid`, format `aseprite-hash` or `pixgen`, with `animations`) and/or `export_defold_atlas` with `animations`.",
+              ].join("\n"),
+            },
+          },
+        ],
+      };
+    }
+  );
+
+  server.registerPrompt(
+    "create-sprite-stack",
+    {
+      title: "Create Sprite Stack",
+      description: "Workflow for building a 3D-looking object from stacked flat slices, then previewing it turning.",
+      argsSchema: {
+        subject: z.string().optional().describe("The object to build (e.g. 'police car', 'wooden crate')"),
+        size: z.string().optional().describe("Slice canvas size (e.g. '32x32')"),
+        slices: z.string().optional().describe("Approximate number of slices (e.g. '10')"),
+      },
+    },
+    async (args) => {
+      const subject = args.subject || "small object";
+      const size = args.size || "32x32";
+      const slices = args.slices || "8-12";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                `Build a sprite stack of: ${subject} (${size} slices, about ${slices} of them).`,
+                "",
+                "A sprite stack is a set of horizontal cross-sections, drawn bottom to top with a small upward offset.",
+                "",
+                "Workflow:",
+                "1. Proportions: decide the width, length and height in pixels first. Height on screen is about slices x layerSpacing, so a low object needs few slices.",
+                "2. Palette: make one palette for every slice with `create_palette` (or pick one from `list_palettes`). Keep touching parts clearly different in brightness.",
+                `3. Draw: call \`create_stack\` with every slice from bottom to top at ${size}, the object centred and its front facing up. Use \`from\` to build on an earlier slice and \`repeat\` for straight walls.`,
+                "4. Details: only the edges of a slice show as walls, so put side details (wheels, windows, lights) on the outermost pixels, at least 2px deep so they do not flicker when turned.",
+                "5. Inspect: look at the image `create_stack` returns, then call `preview_stack` with `grayscale: true`. Check every angle for proportions, readable details and a clear front, and fix every thin detail the reply warns about.",
+                "6. Refine: fix slices with `draw` and preview again until it reads well at every angle.",
+                "7. Export: `export_stack` for engines that stack slices at runtime, `export_defold_atlas` for Defold, and `preview_stack` with `outGifPath` for a turning GIF.",
               ].join("\n"),
             },
           },
