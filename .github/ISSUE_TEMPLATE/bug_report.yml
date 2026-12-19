@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in Pixgen doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! For a security problem, please use [private vulnerability reporting](https://github.com/Ali-hagha/Pixgen/security/advisories/new) instead of an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The tool calls (name and arguments), prompt or `pixgen export` command that shows the problem. Attach the `.pxdef.json` file if one is involved.
+      placeholder: |
+        1. create_sprite {"path": "a.pxdef.json", "palettePreset": "pico8"}
+        2. draw {...}
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error message or output
+      description: The tool result text, or the server's stderr. Screenshots of previews help too.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Pixgen version
+      description: Output of `npx pixgen --version`
+      placeholder: pixgen 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and model
+      placeholder: Claude Code with Claude Opus 5.5, Cursor, Claude Desktop...
+  - type: input
+    id: env
+    attributes:
+      label: OS and Node.js version
+      placeholder: macOS 15, Node 22.12
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Target engine or tool, if relevant
+      multiple: true
+      options:
+        - Godot
+        - Defold
+        - Aseprite
+        - Tiled
+        - Unity / Phaser / other (spritesheet JSON)

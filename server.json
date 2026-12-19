@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Ali-hagha/pixgen",
+  "title": "Pixgen",
+  "description": "Indexed pixel art for agents: sprites, animations, tilesets; Godot, Defold, Aseprite exports",
+  "repository": {
+    "url": "https://github.com/Ali-hagha/Pixgen",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/Ali-hagha/Pixgen#readme",
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "pixgen",
+      "version": "1.1.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "PIXGEN_ROOT",
+          "description": "Workspace root; Pixgen only writes inside it (default: the directory it starts in)",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "PIXGEN_TOOLS",
+          "description": "Tool profile: full (every tool, the default) or core (the dozen most used)",
+          "default": "full",
+          "choices": ["full", "core"],
+          "isRequired": false
+        },
+        {
+          "name": "PIXGEN_STRICT_ROOT",
+          "description": "Set to 1 to also refuse reads outside the root",
+          "format": "boolean",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

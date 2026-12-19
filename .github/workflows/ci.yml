@@ -8,10 +8,18 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20, 22]
+        os: [ubuntu-latest]
+        node-version: [20, 22, 24]
+        include:
+          # Path handling (drive letters, separators, symlinks) differs, so run the suite there too
+          - os: windows-latest
+            node-version: 22
+          - os: macos-latest
+            node-version: 22
 
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +30,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm pack --dry-run
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint and format (Biome)
+        run: npm run check
+      - run: npm run typecheck
+      - name: README tool table is up to date
+        run: npm run docs:check
+      - name: Tests with coverage (90% lines, 80% branches, 90% functions)
+        run: npm run test:coverage

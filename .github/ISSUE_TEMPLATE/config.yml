@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Ali-hagha/Pixgen/discussions
+    about: Ask how to do something, share art made with Pixgen, or float an idea before filing it.
+  - name: Security vulnerability
+    url: https://github.com/Ali-hagha/Pixgen/security/advisories/new
+    about: Report security problems privately, not as a public issue.

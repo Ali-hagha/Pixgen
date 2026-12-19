@@ -1,19 +1,67 @@
 # Pixgen
 
-An MCP server for authoring indexed pixel art and exporting production-ready sprites, animations, spritesheets, and Defold atlases.
+An MCP server for authoring indexed pixel art and exporting production-ready sprites, animations, tilesets, spritesheets, sprite stacks, and Godot, Defold and Aseprite files.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/police-car/police_car.gif" alt="A pixel-art police car turning in a full circle" width="300">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="300">
-  <br>
-  <em>Flat sprites, drawn and stacked with Pixgen's tools. See how the <a href="https://github.com/Ali-hagha/Pixgen/tree/main/examples/police-car">police car</a> and <a href="https://github.com/Ali-hagha/Pixgen/tree/main/examples/sports-car">sports car</a> are made.</em>
+  <a href="https://www.npmjs.com/package/pixgen"><img src="https://img.shields.io/npm/v/pixgen" alt="npm version"></a>
+  <a href="https://github.com/Ali-hagha/Pixgen/actions/workflows/ci.yml"><img src="https://github.com/Ali-hagha/Pixgen/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen" alt="Node >= 20">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-AI agents draw by calling structured tools against readable `.pxdef.json` sprite files, so sprites can be inspected visually, diffed cleanly in git, reused across animations/variants, and exported at native 1x resolution to any game engine.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/police-car/police_car.gif" alt="A pixel-art police car turning in a full circle" width="230">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="230">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/lighthouse/lighthouse.gif" alt="A red-and-white pixel-art lighthouse on a rocky island turning in a full circle" width="230">
+  <br>
+  <em>Flat 2D slice layers stacked into turning sprites — see the <a href="examples/police-car">police car</a>, <a href="examples/sports-car">sports car</a>, and <a href="examples/lighthouse">lighthouse</a>.</em>
+</p>
 
-## Installation & MCP Client Setup
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/rpg-kit/sheet.png" alt="A 6x2 grid of 16x16 pixel-art RPG icons including sword, shield, potions, heart, gem, coin, key, chests, and slime" width="520">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/rpg-kit/ui_panel.png" alt="A 24x24 bevelled RPG dialog panel zoomed to 8x with cyan 9-slice guide lines" width="166">
+  <br>
+  <em>Flat 2D sprites, colour-swapped potion variants, and a 9-slice UI panel from the <a href="examples/rpg-kit">RPG kit</a> using the built-in <code>sweetie16</code> palette.</em>
+</p>
 
-Requires **Node.js >= 18.18.0**.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A pixel-art character walking" width="128">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of autotiled grass islands in water" width="320">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/ui-kit/options_screen.png" alt="A pixel-art options screen with checkboxes, a slider and buttons" width="288">
+  <br>
+  <em>A <a href="examples/walk-cycle">walk cycle</a> on two layers, an <a href="examples/tileset">autotiling tileset</a>, and a <a href="examples/ui-kit">9-slice UI kit</a>.</em>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/agent-loop/agent_loop.gif" alt="Five steps of an agent drawing a potion: an empty canvas, a flat red potion, the preview flagged as flat, the fixed potion with outline and shading, and the export" width="384">
+  <br>
+  <em>The loop an agent runs: draw, look at the preview, fix, export. Every frame is real tool output (<a href="examples/agent-loop">agent-loop example</a>).</em>
+</p>
+
+## Why Pixgen?
+
+- **Git-friendly indexed sprites** — Agents edit readable `.pxdef.json` files instead of opaque binary blobs, so every pixel change diffs cleanly and stays reusable across frames and variants.
+- **Closed visual feedback loop** — Built-in zoomed previews (pixel grid, checkerboard, greyscale check, 9-slice guides), contact sheets, turning stack previews/GIFs, and orphan/contrast linting let agents inspect and fix their own art before exporting.
+- **2D icons, animations, tilesets, 9-slice UI, and sprite stacks** — Draw flat sprites, frame-by-frame animations with layers and tags, autotiling tilesets (47-tile blob, 16-tile edge or corner sets), bevelled UI panels, colour-swapped variants, and multi-slice turning objects with automatic thin-detail warnings.
+- **Engine-ready 1x exports** — Export crisp native PNGs, packed spritesheets with **Aseprite JSON** (`aseprite-hash` / `aseprite-array`, compatible with Unity, Phaser, PixiJS, etc.), **Godot 4** `SpriteFrames` / `AtlasTexture` / `TileSet` resources, **Tiled** `.tsx` tilesets, sprite-stack strips (`.stack.json`), deduplicated **Defold** `.atlas` and `.tilesource` files, and `.aseprite` files you can keep editing in Aseprite.
+
+### Pixgen or an image-generation model?
+
+Image models paint pictures; Pixgen builds game assets. Use an image model for concept art and mood boards, and Pixgen
+when the result has to go into a game as it is:
+
+| | Image-generation model | Pixgen |
+|---|---|---|
+| Pixels | Approximated: blurry edges, uneven pixel sizes, stray colours | Exact: every pixel is a palette index the agent placed |
+| Palette | Whatever the model picks | Your palette, enforced at export |
+| Editing | Regenerate and hope the rest stays the same | Change one pixel, frame or layer; undo and redo |
+| Consistency across frames | Hard: each image is generated anew | Frames are copies the agent edits, so the character stays the same |
+| Files | A PNG | Text files that diff in git, plus engine-ready PNGs, sheets, atlases and tilesets |
+| Engines | Slice and import by hand | Godot, Defold, Tiled and Aseprite files written for you |
+
+## Quick Start
+
+Requires **Node.js >= 20**.
 
 ### Claude Code
 
@@ -36,24 +84,23 @@ Add Pixgen to your MCP configuration (`claude_desktop_config.json`, `.cursor/mcp
 }
 ```
 
-### Local Development
+### Try It
 
-```bash
-git clone https://github.com/Ali-hagha/Pixgen.git
-cd Pixgen
-npm install
-npm test
-node dist/index.js --help
-```
+Once connected, paste a prompt like:
+
+- *"Create a 16x16 pixel-art health potion using the `sweetie16` palette, preview and lint it, then export red, blue, and green variants to `out/`."*
+- *"Build a 32x32 coastal lighthouse sprite stack with a glowing beacon, check it with `preview_stack`, and save a looping GIF."*
 
 ## Workspace Root, Sandboxing & CLI Flags
 
-Pixgen resolves workspace configuration with precedence: **CLI flags > environment variables > `pixgen.config.json`**.
+Pixgen only writes inside its **workspace root**. The root is, in order of precedence: **CLI flags > environment variables > `pixgen.config.json` > the directory the server was started in**. Relative paths in tool calls resolve against the root.
 
 | Option | Env Var | Config Key | Description |
 |---|---|---|---|
-| `--root <dir>` | `PIXGEN_ROOT` | `"root"` | Set workspace root directory; relative paths resolve here and all writes are confined inside it. |
-| `--strict-root` | `PIXGEN_STRICT_ROOT` | `"strictRoot"` | Opt-in read sandbox (`"1"` / `true`): also refuses reads outside the workspace root (imports, templates, blits, palettes). |
+| `--root <dir>` | `PIXGEN_ROOT` | `"root"` | Set the workspace root. All writes are confined inside it. |
+| `--strict-root` | `PIXGEN_STRICT_ROOT` | `"strictRoot"` | Also refuse reads outside the root (imports, templates, blits, palettes). |
+| `--allow-any-path` | `PIXGEN_ALLOW_ANY_PATH` | `"allowAnyPath"` | Turn the write limit off, as before v2.0. Not recommended. |
+| `--tools <core\|full>` | `PIXGEN_TOOLS` | — | Which tools to offer. `core` (12 tools) keeps the agent's context small; `full` (default) has all 40. See [Tool profiles](#tool-profiles). |
 | `-v`, `--version` | — | — | Print `pixgen <version>` and exit. |
 | `-h`, `--help` | — | — | Print CLI usage help and exit. |
 
@@ -66,98 +113,231 @@ Example `pixgen.config.json` placed in your project root:
 }
 ```
 
-If `--strict-root` or `PIXGEN_STRICT_ROOT=true` is enabled without an explicit `root`, Pixgen defaults `root` to the current working directory.
+Symlinks are resolved before the check, so a link inside the root that points outside it is refused.
 
-## File Formats
+> **Desktop clients:** some MCP clients start servers in your home folder or in `/`, which would make that the root. Pass `--root` (or set `PIXGEN_ROOT`) in the client config to point Pixgen at your project.
 
-### Sprite (`*.pxdef.json`)
+### Limits
 
-Every sprite stores an indexed palette (index `0` is always `#00000000` transparent; `1..61` must be opaque `#RRGGBBAA`) and pixel rows encoded with single characters (`.` = transparent, then `1`–`9`, `A`–`Z`, `a`–`z`):
+To keep one bad call from hanging the server, Pixgen refuses: sprite, palette and config files over 1 MB; PNG imports over 16 MB or larger than 128x128; coordinates beyond ±4096; more than 2,000 drawing steps in one `create_stack` call; more than 16,384 pixels in one `set_pixels` call; lists of more than 500 items; and generated images over 16 megapixels. A sprite holds up to 256 frames and 16 layers.
 
-```json
-{
-  "format": "pxdef",
-  "version": 1,
-  "name": "coin",
-  "width": 8,
-  "height": 8,
-  "paletteProfile": "preset:pico8",
-  "palette": ["#00000000", "#000000FF", "#FFEC27FF", "#FFA300FF"],
-  "rows": [
-    "..1111..",
-    ".122231.",
-    "12232231",
-    "12232231",
-    "12232231",
-    "12232231",
-    ".133331.",
-    "..1111.."
-  ]
-}
-```
+### Tool profiles
 
-### Palette Profile (`*.json`)
-
-Shared palette files define named opaque colours (index `0` transparent is implicit). Sprites created from a profile remember it and validate against it during export:
+Every tool description and schema takes up room in the agent's context. With `--tools core`, Pixgen offers only what
+most sessions need: `list_palettes`, `create_palette`, `create_sprite`, `draw`, `preview`, `lint_sprite`,
+`clone_sprite`, `undo`, `create_stack`, `preview_stack`, `export_png` and `export_spritesheet`. Use the default
+`full` profile for animation frames and layers, tilesets, palette tools, Godot, Defold and Aseprite files, imports,
+cropping and resizing.
 
 ```json
-{
-  "name": "dungeon",
-  "colors": [
-    { "name": "outline", "hex": "#1A1C2C" },
-    { "name": "stone", "hex": "#566C86" },
-    { "name": "gold", "hex": "#FFCD75" },
-    { "name": "highlight", "hex": "#F4F4F4" }
-  ]
-}
+{ "command": "npx", "args": ["-y", "pixgen", "--tools", "core"] }
 ```
 
-Or use built-in starter presets via `palettePreset` (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`), stored automatically as `preset:<key>`.
+### Resources
+
+Clients that support MCP resources can attach Pixgen files to a conversation without a tool call:
+
+- `pixgen://sprite/<path>`: a sprite file under the root, as JSON plus a zoomed preview image. Listing returns up to
+  500 sprites; `node_modules`, `dist`, `build`, `coverage` and hidden folders are skipped.
+- `pixgen://palette/<key>`: a built-in palette (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`) with each colour's
+  index and name.
+
+### Undo history
+
+`undo` and `redo` keep up to 20 steps per sprite in `.pixgen/history/` under the root, so they survive restarts. Add
+`.pixgen/` to your `.gitignore`.
+
+### Exporting without an agent
+
+The same package works as a command-line exporter, handy in build scripts:
+
+```bash
+npx pixgen export art/                     # every .pxdef.json below art/, PNGs next to them
+npx pixgen export hero.pxdef.json --out build --scale 4
+npx pixgen export art/ --out build --watch # export again on every save
+```
+
+Animated sprites give a strip of their frames (`hero.png`) and a GIF (`hero.gif`).
+
+## Animation, Tilesets & Engines
+
+- **Animation.** Frames live inside one sprite file. `edit_frames` adds, duplicates, moves and times frames and names
+  loops with tags (forward, reverse or pingpong); `draw`, `set_pixels` and `fill_rect` take a `frame`;
+  `preview_animation` shows a strip with onion skin and writes a GIF. Sprite sheets, Defold atlases and Godot
+  `SpriteFrames` get one animation per tag, with each frame's own duration.
+- **Layers.** `edit_layers` adds, hides, reorders and merges layers; previews and exports show the visible layers
+  combined.
+- **Tilesets.** `create_tileset` makes a grid of tiles that `draw` can target with `tile`. Draw five pieces and
+  `generate_autotile` builds a full 47-tile blob set, or a 16-tile edge or corner set. `preview_tiling` shows seams or a
+  random map, and `export_tileset` writes a Tiled `.tsx`, a Godot `TileSet` with terrains, or a Defold `.tilesource`.
+- **Godot.** `export_to_godot` packs sprites into one PNG with an `AtlasTexture` per sprite and a `SpriteFrames` per
+  animated sprite. See [examples/godot-demo](examples/godot-demo).
+- **Aseprite.** `import_aseprite` and `export_aseprite` read and write `.aseprite` files with frames, layers and tags.
+- **Palettes.** `generate_ramp` makes hue-shifted shading ramps, `import_palette` reads GIMP, JASC, Lospec and Adobe
+  swatch files, and `set_palette` with `match: "nearest"` moves a sprite onto a new palette. `lint_sprite` warns about
+  colours too close to tell apart.
+
+## Documentation
+
+- [Tool reference](docs/tools.md): every tool and parameter, generated from the server.
+- [File formats](docs/formats.md): sprites (`.pxdef.json`, including frames, layers, tags and tilesets), palette profiles, spritesheet JSON and sprite-stack JSON.
+- [Sprite stacks](docs/sprite-stacks.md): how stacked slices make 3D-looking objects, and how to draw good ones.
+- [Agent benchmark](bench/README.md): fixed tasks that measure how well a model draws with Pixgen.
+- [Architecture](docs/architecture.md): how a tool call flows through the code, the sandbox and undo history.
 
 ## Tools
 
+<!-- tools:start -->
+Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, sprite stacks, and engine exports. Every parameter is listed in the [tool reference](docs/tools.md).
+
+<details>
+<summary><strong>All 40 tools</strong></summary>
+
+#### Palettes & Setup
+
 | Tool | What it does |
 |---|---|
-| `create_sprite` | Create a new sprite (default 16x16, max 128x128, optional `slice9`) using a `paletteProfile`, `palettePreset`, or hex `palette` list |
-| `set_palette` | Replace a sprite's palette from a `paletteProfile`, `palettePreset`, or hex `colors` list |
-| `list_palettes` | List built-in starter palette presets (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`) with indices, hex codes, and names |
-| `create_palette` | Create a shared palette file from named colours and list each colour's index |
-| `load_palette_profile` | Inspect a palette JSON file or built-in `palettePreset` with symbol/index mappings |
-| `set_slice9` | Set or clear 9-slice insets `[left, top, right, bottom]` for UI panels/buttons |
-| `set_pixels` | Set `[[x, y, colorIndex], ...]` strictly inside canvas bounds |
-| `fill_rect` | Draw a filled rectangle, clipped to canvas edges |
-| `draw` | Apply multiple steps atomically: `pixels`, `rect`, `rounded_rect`, `line`, `ellipse`, `fill`, `dither`, `shift`, `blit` (with optional `mapColors: "nearest"`), `mirror_x`, `mirror_y`, `outline`, `sel_outline`, `bevel`, `drop_shadow`, `panel`, `pixmap`, `replace`, `clear` |
-| `resize_sprite` | Resize a canvas in place (`1..128` per axis) with 9 anchor positions (`top-left`, `center`, etc.) and overflow clipping (undoable) |
-| `crop_sprite` | Trim transparent borders around artwork with optional uniform `padding`, adjusting `slice9` insets automatically (undoable) |
-| `clone_sprite` | Duplicate an existing sprite cleanly to a new file path (ideal for animation frames and state variants) |
-| `undo` | Restore the previous saved version of a sprite (up to 20 steps while the server runs) |
-| `get_ascii_preview` | Render a coordinate-ruler ASCII view of the sprite |
-| `preview` | Return a zoomed PNG image with optional pixel grid, checkerboard/solid background, greyscale check, and `slice9` guides |
-| `render_sheet` | Render multiple sprites side-by-side on a shared background for visual review (optionally saving a PNG) |
-| `create_stack` | Draw a whole sprite stack in one call (slices can build on earlier ones or repeat) and return an image of it at 8 angles, with a warning for details too thin to show at every angle |
-| `preview_stack` | Preview same-size slices as one turning 3D-looking object (a sprite stack) at several angles, optionally saving a PNG and a looping GIF; gives the same thin-detail warnings |
-| `lint_sprite` | Report 1px orphan noise, bounding box, fill ratio, colour count, and luminance contrast spread |
-| `export_png` | Export `<spriteName>.png` at 1x native resolution |
-| `export_variants` | Export colour-swapped PNG variants (and optional `.pxdef.json` sources) from one template sprite |
-| `export_spritesheet` | Pack 1–200 sprites at 1x (`grid` or `tight` shelf packing, `padding`, `extrude`) into `<sheetName>.png` + `<sheetName>.json` (`pixgen`, `aseprite-hash`, or `aseprite-array` formats, with animations & slice9 metadata) |
-| `export_stack` | Export a sprite stack as one 1x strip `<name>.png` + `<name>.stack.json` with slice positions and projection settings |
-| `export_to_defold` | Export `<spriteName>.png` + single-image `<spriteName>.atlas` (`extrude_borders: 2`) with Defold `game.project` nearest-filter check |
-| `export_defold_atlas` | Export multiple static images and flipbook `animations` into deduplicated native PNGs + one combined Defold `<atlasName>.atlas` |
-| `import_png` | Convert an external PNG back into a `.pxdef.json` sprite using a palette file, preset, or hex list |
+| [`create_sprite`](docs/tools.md#create_sprite) | Create a sprite file (default 16x16, max 128x128). |
+| [`set_palette`](docs/tools.md#set_palette) | Replace a sprite's palette in every frame and layer. |
+| [`generate_ramp`](docs/tools.md#generate_ramp) | Make a shading ramp from one colour, dark to light, with hue shifting (shadows lean blue, highlights lean yellow). |
+| [`import_palette`](docs/tools.md#import_palette) | Make a palette file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase swatches, an Aseprite file, or pasted hex colours (text). |
+| [`list_palettes`](docs/tools.md#list_palettes) | List the built-in palettes (default, pico8, sweetie16, gameboy, 1bit) with each colour's index and name. |
+| [`create_palette`](docs/tools.md#create_palette) | Create a palette file of named colours for sprites to share via paletteProfile; returns each colour's index. |
+| [`load_palette_profile`](docs/tools.md#load_palette_profile) | Show a palette file or built-in preset with each colour's index. |
+| [`set_slice9`](docs/tools.md#set_slice9) | Set or clear 9-slice insets [left, top, right, bottom] for UI panels and buttons. |
+
+#### Draw & Edit
+
+| Tool | What it does |
+|---|---|
+| [`set_pixels`](docs/tools.md#set_pixels) | Set single pixels [[x, y, color], ...]; each must be on the canvas. |
+| [`fill_rect`](docs/tools.md#fill_rect) | Fill a rectangle; the part outside the canvas is trimmed. |
+| [`draw`](docs/tools.md#draw) | Apply drawing steps in order; if one fails, nothing changes. |
+| [`transform_sprite`](docs/tools.md#transform_sprite) | Flip (h or v), rotate clockwise (90, 180, 270) or scale up (2x, 3x...) the whole sprite: every frame and layer. |
+| [`resize_sprite`](docs/tools.md#resize_sprite) | Resize the canvas (1..128 per side), placing existing pixels by anchor. |
+| [`crop_sprite`](docs/tools.md#crop_sprite) | Trim transparent borders, keeping optional padding. |
+| [`clone_sprite`](docs/tools.md#clone_sprite) | Copy a sprite to a new file, e.g. for animation frames or variants. |
+| [`undo`](docs/tools.md#undo) | Restore the previous version of a sprite (up to 20 steps; kept in .pixgen/history/ so it survives restarts). |
+| [`redo`](docs/tools.md#redo) | Put back what undo took away (until the sprite is changed again). |
+
+#### Preview & Lint
+
+| Tool | What it does |
+|---|---|
+| [`get_ascii_preview`](docs/tools.md#get_ascii_preview) | Text view of a sprite with rulers and the palette legend. |
+| [`preview`](docs/tools.md#preview) | Look at a sprite: returns a zoomed image with a pixel grid. |
+| [`render_sheet`](docs/tools.md#render_sheet) | Show many sprites side by side in one image, for reviewing a batch; optionally save it to outPath. |
+| [`lint_sprite`](docs/tools.md#lint_sprite) | Check a sprite for 1px orphan pixels, fill ratio, colour count and contrast. |
+
+#### Animation & Layers
+
+| Tool | What it does |
+|---|---|
+| [`edit_frames`](docs/tools.md#edit_frames) | Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. |
+| [`edit_layers`](docs/tools.md#edit_layers) | Layers: add (empty, above layer), delete, rename, show, hide, move, merge (layer onto the one below; without layer, flatten all visible). |
+| [`preview_animation`](docs/tools.md#preview_animation) | Look at an animation: every frame (or one tag's frames, in play order) side by side, the previous frame ghosted behind each. |
+
+#### Sprite Stacks
+
+| Tool | What it does |
+|---|---|
+| [`create_stack`](docs/tools.md#create_stack) | Draw a sprite stack (a 3D-looking object made of flat slices, bottom to top) in one call and see it at 8 angles. |
+| [`preview_stack`](docs/tools.md#preview_stack) | Show slices stacked and turned at several angles, with thin-detail warnings. |
+| [`export_stack`](docs/tools.md#export_stack) | Export a stack for game engines: a 1x strip <name>.png (bottom first) and <name>.stack.json with slice positions. |
+
+#### Tilesets
+
+| Tool | What it does |
+|---|---|
+| [`create_tileset`](docs/tools.md#create_tileset) | Create a tileset: a sprite that is a grid of columns x rows tiles. |
+| [`generate_autotile`](docs/tools.md#generate_autotile) | Build a full autotile set from tiles 0..4 of a tileset (0 single, 1 horizontal, 2 vertical, 3 fill, 4 inner): blob47 (corners and sides), edge16 (sides) or corner16 (corners). |
+| [`preview_tiling`](docs/tools.md#preview_tiling) | Check tiles in use: a tile repeated 3x3 to show seams (any sprite works as one tile), or for an autotile set, a random map built from it. |
+| [`export_tileset`](docs/tools.md#export_tileset) | Export a tileset as <name>.png plus a Tiled .tsx, Godot 4 TileSet .tres or Defold .tilesource. |
+
+#### Export & Import
+
+| Tool | What it does |
+|---|---|
+| [`export_png`](docs/tools.md#export_png) | Write <spriteName>.png at 1x into outputDir. |
+| [`export_to_defold`](docs/tools.md#export_to_defold) | Write <spriteName>.png and a one-image Defold <spriteName>.atlas, and check game.project uses nearest filtering. |
+| [`export_spritesheet`](docs/tools.md#export_spritesheet) | Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), with optional animations. |
+| [`export_defold_atlas`](docs/tools.md#export_defold_atlas) | Export sprites and flipbook animations as PNGs plus one Defold <atlasName>.atlas, sharing duplicate frames. |
+| [`export_to_godot`](docs/tools.md#export_to_godot) | Godot 4: pack sprites into <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames with an animation per tag for animated ones), and check project.godot uses Nearest filtering. |
+| [`export_variants`](docs/tools.md#export_variants) | Export colour-swapped copies of one sprite (e.g. button states) as PNGs, and optionally as sprite files. |
+| [`import_png`](docs/tools.md#import_png) | Turn a PNG into a sprite file: pixels under half opacity become transparent, the rest snap to the nearest palette colour. |
+| [`import_aseprite`](docs/tools.md#import_aseprite) | Turn an .aseprite/.ase file into a sprite file, keeping frames, durations, layers (and their visibility) and tags. |
+| [`export_aseprite`](docs/tools.md#export_aseprite) | Write a sprite as an indexed .aseprite file with its frames, durations, layers and tags. |
+
+</details>
+<!-- tools:end -->
 
 ## MCP Prompts
 
+<!-- prompts:start -->
 Pixgen registers built-in workflow prompts clients can invoke directly:
 
-- `create-pixel-sprite` — Guides palette selection, silhouette blocking, shading, outlines, visual preview + linting, and export.
-- `create-ui-panel` — Guides 9-slice setup, stepped bevel panels, guide previews, and variant generation.
-- `create-animation-frames` — Guides frame creation via `clone_sprite`, consistency checks via `render_sheet`, and spritesheet/Defold atlas export.
-- `create-sprite-stack` — Guides proportions, palette setup, drawing every slice with `create_stack`, refining with `preview_stack`, and export.
+- `create-pixel-sprite` — Step-by-step workflow for crafting a clean, readable pixel-art sprite in Pixgen.
+- `create-ui-panel` — Workflow for building a 9-slice UI button or panel plus interactive state variants.
+- `create-animation-frames` — Workflow for a multi-frame sprite animation in one file: frames, timing, tags, preview and export to sheets, Defold or Godot.
+- `create-sprite-stack` — Workflow for building a 3D-looking object from stacked flat slices, then previewing it turning.
+<!-- prompts:end -->
 
 ## Examples
 
-- [Police car](https://github.com/Ali-hagha/Pixgen/tree/main/examples/police-car) — a 10-slice sprite stack built entirely through Pixgen's MCP tools. Rebuild it with `npm run example:police-car`.
-- [Sports car](https://github.com/Ali-hagha/Pixgen/tree/main/examples/sports-car) — a more detailed 13-slice stack at 64x64. Rebuild it with `npm run example:sports-car`.
+Every example is built entirely through Pixgen's MCP tools:
+
+- **[RPG kit](examples/rpg-kit)** — 12 flat 16x16 icons (with colour-swapped potion variants), a 9-slice UI panel, contact sheet, and Aseprite-format spritesheet (`npm run example:rpg-kit`).
+- **[Police car](examples/police-car)** — 10-slice sprite stack at 32x32 (`npm run example:police-car`).
+- **[Sports car](examples/sports-car)** — 13-slice sprite stack at 64x64 with curved bodywork and rear wing (`npm run example:sports-car`).
+- **[Lighthouse](examples/lighthouse)** — 20-slice coastal sprite stack at 32x32 with a glowing beacon and zero thin-detail warnings (`npm run example:lighthouse`).
+- **[Walk cycle](examples/walk-cycle)** — a 4-frame walking character on two layers, tagged and exported as an Aseprite-format sheet and an `.aseprite` file (`npm run example:walk-cycle`).
+- **[Tileset](examples/tileset)** — five drawn pieces turned into a 47-tile autotiling island set, with a random map preview and Tiled, Godot and Defold exports (`npm run example:tileset`).
+- **[UI kit](examples/ui-kit)** — 9-slice buttons (normal, hover, pressed), panel, checkbox and slider, plus a mock options screen (`npm run example:ui-kit`).
+- **[PNG import](examples/png-import)** — a messy PNG snapped to a palette and cleaned up (`npm run example:png-import`).
+- **[Agent loop](examples/agent-loop)** — the draw, preview, fix, export loop as a GIF, built from real tool output (`npm run example:agent-loop`).
+- **[Godot demo](examples/godot-demo)** — an animated slime and coin with tags, exported as Godot 4 `SpriteFrames` into a project you can open and run (`npm run example:godot-demo`).
+
+## FAQ
+
+**Does it work on Windows?** Yes, CI runs on Windows. Paths in tool calls may use `/` or `\`; in JSON config files
+write backslashes twice (`"C:\\games\\art"`) or use forward slashes (`"C:/games/art"`). If your client can't start
+`npx` directly, use `"command": "cmd", "args": ["/c", "npx", "-y", "pixgen", "--root", "C:/games/art"]`.
+
+**My client doesn't show images. Can the agent still see its work?** Yes: `get_ascii_preview` returns the sprite as
+text, one character per pixel, and `lint_sprite` reports problems in words. Both are in the default `full` profile
+(not in `core`).
+
+**Why does it refuse to write a file?** Writes are limited to the workspace root; the error names the root. Pass
+`--root` (or set `PIXGEN_ROOT`) to your project folder. See [Workspace root](#workspace-root-sandboxing--cli-flags).
+
+**How big can a sprite be?** Up to 128x128 pixels, 256 frames, 16 layers and 61 colours plus transparency. Bigger
+scenes are built from several sprites, tiles or a sprite stack. The other limits are under [Limits](#limits).
+
+**Which models work best?** Any model with tool use can drive Pixgen; models that can look at images make better art
+because they can judge the previews. The [agent benchmark](bench/README.md) measures this on fixed tasks.
+
+**Where do undo steps go?** Into `.pixgen/history/` under the root. Add it to `.gitignore`.
+
+## Showcase
+
+Made something with Pixgen? Open a pull request adding it here, or share it in
+[Discussions](https://github.com/Ali-hagha/Pixgen/discussions).
+
+<!-- - [Game or project name](link): one line about what Pixgen made for it. -->
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout, how to add a tool and PR guidelines, and
+[docs/architecture.md](docs/architecture.md) for how the code fits together. Report security problems as described in
+[SECURITY.md](SECURITY.md). To run locally:
+
+```bash
+git clone https://github.com/Ali-hagha/Pixgen.git
+cd Pixgen
+npm install
+npm test
+node dist/index.js --help
+```
 
 ## License
 
