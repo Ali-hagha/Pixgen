@@ -1,0 +1,149 @@
+{
+  "$comment": "Fixed agent benchmark tasks. Paths are relative to each task's own empty workspace. See bench/README.md.",
+  "tasks": [
+    {
+      "id": "icon-sword",
+      "prompt": "Draw a 16x16 pixel-art sword icon for an RPG inventory, using the pico8 palette. Save it as art/sword.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/sword.pxdef.json", "width": 16, "height": 16, "palette": "pico8" }],
+        "files": ["out/sword.png"]
+      }
+    },
+    {
+      "id": "icon-potion",
+      "prompt": "Draw a 16x16 red health potion icon (a glass bottle with a cork and a highlight) using the sweetie16 palette. Save it as art/potion.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/potion.pxdef.json", "width": 16, "height": 16, "palette": "sweetie16" }],
+        "files": ["out/potion.png"]
+      }
+    },
+    {
+      "id": "icon-coin",
+      "prompt": "Draw a 12x12 spinning-coin icon (front view) using the gameboy palette. Save it as art/coin.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/coin.pxdef.json", "width": 12, "height": 12, "palette": "gameboy" }],
+        "files": ["out/coin.png"]
+      }
+    },
+    {
+      "id": "icon-key-1bit",
+      "prompt": "Draw a 16x16 old iron key icon with the 1bit palette. Save it as art/key.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/key.pxdef.json", "width": 16, "height": 16, "palette": "1bit" }],
+        "files": ["out/key.png"]
+      }
+    },
+    {
+      "id": "tile-grass",
+      "prompt": "Draw a 16x16 grass ground tile for a top-down game with the pico8 palette. It must tile seamlessly in every direction, so fill the whole canvas. Save it as art/grass.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/grass.pxdef.json", "width": 16, "height": 16, "palette": "pico8", "minFill": 1 }],
+        "files": ["out/grass.png"]
+      }
+    },
+    {
+      "id": "panel-9slice",
+      "prompt": "Draw a 24x24 wooden UI panel (dark outline, lighter bevel, plain centre) using the sweetie16 palette, and set 9-slice insets so it stretches cleanly. Save it as ui/panel.pxdef.json and export it for Defold into out/.",
+      "expect": {
+        "sprites": [
+          { "path": "ui/panel.pxdef.json", "width": 24, "height": 24, "palette": "sweetie16", "slice9": true }
+        ],
+        "files": ["out/panel.png", "out/panel.atlas"]
+      }
+    },
+    {
+      "id": "button-9slice",
+      "prompt": "Draw a 32x16 green UI button with a 1px dark outline and a highlight along the top, using the pico8 palette, with 9-slice insets. Save it as ui/button.pxdef.json. Then export colour variants of it into out/: green, amber and a grey disabled one.",
+      "expect": {
+        "sprites": [{ "path": "ui/button.pxdef.json", "width": 32, "height": 16, "palette": "pico8", "slice9": true }],
+        "files": [{ "glob": "out/*.png", "min": 3 }]
+      }
+    },
+    {
+      "id": "walk-cycle",
+      "prompt": "Draw a 4-frame side-view walk cycle for a 16x24 adventurer using the sweetie16 palette. Save the frames as art/hero_walk_0.pxdef.json to art/hero_walk_3.pxdef.json (clone the first frame for the others), then pack them into one spritesheet out/hero_walk.png with a 'walk' animation.",
+      "expect": {
+        "sprites": [
+          { "path": "art/hero_walk_0.pxdef.json", "width": 16, "height": 24, "palette": "sweetie16" },
+          { "path": "art/hero_walk_1.pxdef.json", "width": 16, "height": 24, "palette": "sweetie16" },
+          { "path": "art/hero_walk_2.pxdef.json", "width": 16, "height": 24, "palette": "sweetie16" },
+          { "path": "art/hero_walk_3.pxdef.json", "width": 16, "height": 24, "palette": "sweetie16" }
+        ],
+        "distinct": ["art/hero_walk_0.pxdef.json", "art/hero_walk_1.pxdef.json", "art/hero_walk_2.pxdef.json", "art/hero_walk_3.pxdef.json"],
+        "files": ["out/hero_walk.png", "out/hero_walk.json"]
+      }
+    },
+    {
+      "id": "slime-variants",
+      "prompt": "Draw a 16x16 slime monster using the pico8 palette and save it as art/slime.pxdef.json. Then export three palette-swapped variants (green, blue, red) as PNGs into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/slime.pxdef.json", "width": 16, "height": 16, "palette": "pico8" }],
+        "files": [{ "glob": "out/*.png", "min": 3 }]
+      }
+    },
+    {
+      "id": "tree",
+      "prompt": "Draw a 24x32 leafy tree for a top-down farm game using the pico8 palette, with a trunk, a shaded canopy and a dark outline. Save it as art/tree.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/tree.pxdef.json", "width": 24, "height": 32, "palette": "pico8" }],
+        "files": ["out/tree.png"]
+      }
+    },
+    {
+      "id": "custom-palette",
+      "prompt": "Create a palette called forest with 6 named colours (outline, bark, leaf dark, leaf light, cap red, cap spot) and save it as palettes/forest.palette.json. Then draw a 16x16 red mushroom with spots using that palette, save it as art/mushroom.pxdef.json and export it as a PNG into out/.",
+      "expect": {
+        "sprites": [{ "path": "art/mushroom.pxdef.json", "width": 16, "height": 16, "maxColors": 7 }],
+        "files": ["palettes/forest.palette.json", "out/mushroom.png"]
+      }
+    },
+    {
+      "id": "stack-car",
+      "prompt": "Make a sprite stack of a small red hatchback car, about 28px long, that can turn in place. Put the slices in stacks/car, check it from several angles, fix anything that flickers, then export it with export_stack into out/ as car.",
+      "expect": {
+        "stack": { "dir": "stacks/car", "export": "out/car.stack.json", "minLayers": 8 },
+        "files": ["out/car.png", "out/car.stack.json"]
+      }
+    },
+    {
+      "id": "stack-crate",
+      "prompt": "Make a sprite stack of a wooden crate with metal corners, 16x16 per slice, in stacks/crate. Check it from several angles, then export it with export_stack into out/ as crate.",
+      "expect": {
+        "stack": { "dir": "stacks/crate", "export": "out/crate.stack.json", "minLayers": 6, "width": 16, "height": 16 },
+        "files": ["out/crate.png", "out/crate.stack.json"]
+      }
+    },
+    {
+      "id": "fix-orphans",
+      "prompt": "art/rock.pxdef.json is a 16x16 rock drawn by someone else. Lint it, remove every stray single pixel, improve its shading if it looks flat, and export it as a PNG into out/.",
+      "setup": {
+        "art/rock.pxdef.json": {
+          "name": "rock",
+          "preset": "pico8",
+          "rows": [
+            "6...............",
+            "................",
+            "..........7.....",
+            "................",
+            ".....666666.....",
+            "....66666666....",
+            "...6666666666...",
+            "...6666666666...",
+            "..666666666666..",
+            "..666666666666..",
+            "..666666666666..",
+            "...6666666666...",
+            "....66666666....",
+            "................",
+            "..............7.",
+            "................"
+          ]
+        }
+      },
+      "expect": {
+        "sprites": [{ "path": "art/rock.pxdef.json", "width": 16, "height": 16, "palette": "pico8", "minColors": 3 }],
+        "files": ["out/rock.png"]
+      }
+    }
+  ]
+}
