@@ -726,7 +726,7 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
   });
 
   it("enforces strictRoot on reads with CLI > env > config precedence", async () => {
-    const outer = await tmp("pixgen-outer-");
+    const outer = await fs.realpath(await tmp("pixgen-outer-"));
     const root = path.join(outer, "workspace");
     await fs.mkdir(root, { recursive: true });
     try {
