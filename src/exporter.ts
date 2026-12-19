@@ -1,14 +1,15 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { colorCounts, replaceColor } from "./ops.js";
-import { packSprites, type PackLayout } from "./packer.js";
+import { forEachCel } from "./doc.js";
+import { colorCounts } from "./ops.js";
+import { type PackLayout, packSprites } from "./packer.js";
 import type { PaletteProfile } from "./palette.js";
 import { renderPngBuffer } from "./render.js";
 import { cloneCanvas } from "./sprite.js";
 import { checkStackProjection, checkStackSlices, DEFAULT_LAYER_SPACING, DEFAULT_Y_SCALE } from "./stack.js";
+import type { CanvasState, DefoldProjectCheckResult, ExportResult, TagDirection } from "./types.js";
 import { PIXGEN_VERSION } from "./version.js";
 import type { Workspace } from "./workspace.js";
-import type { CanvasState, DefoldProjectCheckResult, ExportResult } from "./types.js";
 
 export { renderPngBuffer };
 
@@ -42,7 +43,7 @@ export function extractIniValue(content: string, section: string, key: string): 
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
     const sec = line.match(/^\[(.+)\]$/);
     if (sec) {
-      current = sec[1].trim();
+      current = sec[1]!.trim();
       continue;
     }
     if (current !== section) continue;
@@ -96,7 +97,7 @@ export function checkAgainstProfile(canvas: CanvasState, profile: PaletteProfile
   const allowed = new Set(profile.palette);
   const bad: string[] = [];
   for (const [idx] of colorCounts(canvas)) {
-    if (idx !== 0 && !allowed.has(canvas.palette[idx])) bad.push(`[${idx}] ${canvas.palette[idx]}`);
+    if (idx !== 0 && !allowed.has(canvas.palette[idx]!)) bad.push(`[${idx}] ${canvas.palette[idx]}`);
   }
   if (bad.length) {
     throw new Error(
@@ -139,21 +140,18 @@ async function resolveDefoldResourceBase(
     warnings.push(`No game.project found above ${outDir}; the atlas path assumes the Pixgen root is the project root.`);
   } else {
     base = outDir;
-    warnings.push(`No game.project found above ${outDir}; the atlas path assumes the PNG sits at the project root. Fix it if not.`);
+    warnings.push(
+      `No game.project found above ${outDir}; the atlas path assumes the PNG sits at the project root. Fix it if not.`
+    );
   }
   return { base, projectCheck, warnings };
 }
 
 function toDefoldResourcePath(base: string, filePath: string): string {
-  return "/" + path.relative(base, filePath).split(path.sep).join("/");
+  return `/${path.relative(base, filePath).split(path.sep).join("/")}`;
 }
 
-async function writeSafeAtlas(
-  ws: Workspace,
-  atlasPath: string,
-  content: string,
-  warnings: string[]
-): Promise<boolean> {
+async function writeSafeAtlas(ws: Workspace, atlasPath: string, content: string, warnings: string[]): Promise<boolean> {
   try {
     const existing = await fs.readFile(atlasPath, "utf8");
     if (!isPixgenAtlas(existing)) {
@@ -193,8 +191,10 @@ export type SpritesheetFormat = "pixgen" | "aseprite-hash" | "aseprite-array";
 export interface SpritesheetAnimationInput {
   name: string;
   frames: string[];
+  /** Overrides the frames' own durations. */
   fps?: number;
   loop?: boolean;
+  direction?: TagDirection;
 }
 
 export interface SpritesheetInputSprite {
@@ -202,6 +202,8 @@ export interface SpritesheetInputSprite {
   absPath: string;
   displayPath: string;
   canvas: CanvasState;
+  /** How long this frame shows in an animation (default 100 ms). */
+  durationMs?: number;
 }
 
 export interface ExportSpritesheetOptions {
@@ -255,8 +257,15 @@ export async function exportSpritesheet(
     refToIndex.set(s.absPath, idx);
   });
 
-  const frameDurations = new Array<number>(packed.frames.length).fill(100);
-  const resolvedAnimations: Array<{ name: string; indices: number[]; names: string[]; fps: number; loop: boolean }> = [];
+  const frameDurations = sprites.map((s) => s.durationMs ?? 100);
+  const resolvedAnimations: Array<{
+    name: string;
+    indices: number[];
+    names: string[];
+    fps: number;
+    loop: boolean;
+    direction: TagDirection;
+  }> = [];
 
   if (opts.animations) {
     const animNames = new Set<string>();
@@ -266,11 +275,9 @@ export async function exportSpritesheet(
       animNames.add(anim.name);
       if (!anim.frames.length) throw new Error(`Animation "${anim.name}" must contain at least one frame.`);
 
-      const fps = anim.fps ?? 10;
-      if (!Number.isFinite(fps) || fps <= 0) {
-        throw new Error(`Animation "${anim.name}": fps must be > 0, got ${fps}.`);
+      if (anim.fps !== undefined && (!Number.isFinite(anim.fps) || anim.fps <= 0)) {
+        throw new Error(`Animation "${anim.name}": fps must be > 0, got ${anim.fps}.`);
       }
-      const durationMs = Math.max(1, Math.round(1000 / fps));
       const indices: number[] = [];
       const names: string[] = [];
 
@@ -281,8 +288,12 @@ export async function exportSpritesheet(
         }
         indices.push(idx);
         names.push(packed.frames[idx]!.name);
-        frameDurations[idx] = durationMs;
+        if (anim.fps !== undefined) frameDurations[idx] = Math.max(1, Math.round(1000 / anim.fps));
       }
+      // Without fps, the frames keep their own durations; fps reports their average
+      const fps =
+        anim.fps ??
+        Math.round((1000 * indices.length * 100) / indices.reduce((n, i) => n + frameDurations[i]!, 0)) / 100;
 
       if (format !== "pixgen") {
         for (let i = 1; i < indices.length; i++) {
@@ -300,6 +311,7 @@ export async function exportSpritesheet(
         names,
         fps,
         loop: anim.loop ?? true,
+        direction: anim.direction ?? "forward",
       });
     }
   }
@@ -325,9 +337,18 @@ export async function exportSpritesheet(
       };
     }
 
-    const animsObj: Record<string, { frames: string[]; fps: number; loop: boolean }> = {};
+    const animsObj: Record<
+      string,
+      { frames: string[]; fps: number; loop: boolean; durations: number[]; direction?: TagDirection }
+    > = {};
     for (const a of resolvedAnimations) {
-      animsObj[a.name] = { frames: a.names, fps: a.fps, loop: a.loop };
+      animsObj[a.name] = {
+        frames: a.names,
+        fps: a.fps,
+        loop: a.loop,
+        durations: a.indices.map((i) => frameDurations[i]!),
+        ...(a.direction !== "forward" ? { direction: a.direction } : {}),
+      };
     }
 
     jsonPayload = {
@@ -389,7 +410,7 @@ export async function exportSpritesheet(
         name: a.name,
         from: a.indices[0]!,
         to: a.indices[a.indices.length - 1]!,
-        direction: "forward",
+        direction: a.direction,
       }));
     }
     if (slices.length > 0) {
@@ -401,7 +422,7 @@ export async function exportSpritesheet(
 
   const jsonPath = await ws.writeFile(
     path.join(opts.outputDir, `${sheetName}.json`),
-    JSON.stringify(jsonPayload, null, 2) + "\n"
+    `${JSON.stringify(jsonPayload, null, 2)}\n`
   );
 
   return { pngPath, jsonPath, width: packed.width, height: packed.height, frameCount: packed.frames.length };
@@ -444,7 +465,8 @@ export async function exportStack(
   const direction = opts.direction ?? "horizontal";
   const extrude = opts.extrude ?? 0;
 
-  const side = direction === "horizontal" ? slices[0].width : slices[0].height;
+  const first = slices[0]!;
+  const side = direction === "horizontal" ? first.width : first.height;
   const length = (side + extrude * 2) * slices.length;
   if (length > MAX_STACK_STRIP) {
     throw new Error(
@@ -466,15 +488,15 @@ export async function exportStack(
     image,
     direction,
     sliceCount: slices.length,
-    sliceWidth: slices[0].width,
-    sliceHeight: slices[0].height,
+    sliceWidth: first.width,
+    sliceHeight: first.height,
     layerSpacing,
     yScale,
     frames: packed.frames.map((f, z) => ({ z, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })),
   };
   const jsonPath = await ws.writeFile(
     path.join(opts.outputDir, `${name}.stack.json`),
-    JSON.stringify(meta, null, 2) + "\n"
+    `${JSON.stringify(meta, null, 2)}\n`
   );
   return { pngPath, jsonPath, width: packed.width, height: packed.height, sliceCount: slices.length };
 }
@@ -482,6 +504,8 @@ export async function exportStack(
 export type DefoldPlayback =
   | "PLAYBACK_ONCE_FORWARD"
   | "PLAYBACK_LOOP_FORWARD"
+  | "PLAYBACK_ONCE_BACKWARD"
+  | "PLAYBACK_LOOP_BACKWARD"
   | "PLAYBACK_ONCE_PINGPONG"
   | "PLAYBACK_LOOP_PINGPONG";
 
@@ -644,17 +668,15 @@ export async function exportVariants(
       }
       mapping.set(from, to);
     }
-    if (mapping.size > 0) {
-      for (let y = 0; y < work.height; y++) {
-        for (let x = 0; x < work.width; x++) {
-          const next = mapping.get(work.pixels[y][x]);
-          if (next !== undefined) work.pixels[y][x] = next;
+    // Every frame and layer, so a saved animated variant is swapped throughout
+    forEachCel(work, (cel) => {
+      for (let y = 0; y < cel.height; y++) {
+        for (let x = 0; x < cel.width; x++) {
+          const next = mapping.get(cel.pixels[y]![x]!);
+          if (next !== undefined) cel.pixels[y]![x] = next;
         }
       }
-    } else {
-      // keep replaceColor imported/used cleanly for single swaps if needed
-      replaceColor(work, 0, 0);
-    }
+    });
     if (profile) checkAgainstProfile(work, profile);
     const pngPath = await exportPng(ws, work, outputDir, work.name);
     let sourcePath: string | undefined;

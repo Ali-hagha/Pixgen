@@ -1,0 +1,251 @@
+import { z } from "zod";
+import { unionBounds } from "../doc.js";
+import { MAX_PIXELS_PER_STEP } from "../limits.js";
+import {
+  cropToContent,
+  type DrawStep,
+  flipCanvas,
+  type ResizeAnchor,
+  rect,
+  resizeCanvas,
+  rotateCanvas,
+  scaleCanvas,
+  setPixels,
+} from "../ops.js";
+import { cloneCanvas, MAX_CANVAS_SIZE } from "../sprite.js";
+import type { CanvasState, PixelTuple } from "../types.js";
+import type { ToolContext } from "./context.js";
+import { defaultName, safe, text } from "./context.js";
+import { color, coord, frameArg, int, layerArg, pathArg, stepSchema } from "./schemas.js";
+
+/** Puts back every pixel outside the mask; returns how many changed pixels it put back. */
+function applyMask(c: CanvasState, before: number[][], mask: { rect?: number[]; colors?: number[] }): number {
+  const [mx, my, mw, mh] = mask.rect ?? [0, 0, c.width, c.height];
+  const allowed = mask.colors ? new Set(mask.colors) : undefined;
+  let kept = 0;
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++) {
+      const old = before[y]![x]!;
+      const inRect = x >= mx! && y >= my! && x < mx! + mw! && y < my! + mh!;
+      if ((inRect && (!allowed || allowed.has(old))) || c.pixels[y]![x] === old) continue;
+      c.pixels[y]![x] = old;
+      kept++;
+    }
+  return kept;
+}
+
+/** Drawing and editing: set_pixels, fill_rect, draw, transform_sprite, resize_sprite, crop_sprite, clone_sprite, undo, redo. */
+export function registerDrawTools(ctx: ToolContext): void {
+  const { server, ws, edit, editAll, loadBlitSources, applySteps, assertWritable } = ctx;
+
+  server.registerTool(
+    "set_pixels",
+    {
+      description: "Set single pixels [[x, y, color], ...]; each must be on the canvas. For anything bigger, use draw.",
+      inputSchema: {
+        path: pathArg,
+        pixels: z
+          .array(z.tuple([coord(), coord(), color()]))
+          .min(1)
+          .max(MAX_PIXELS_PER_STEP),
+        frame: frameArg,
+        layer: layerArg,
+      },
+    },
+    safe(async (a) => edit(a.path, (c) => `Set ${setPixels(c, a.pixels as PixelTuple[])} pixel(s).`, a))
+  );
+
+  server.registerTool(
+    "fill_rect",
+    {
+      description: "Fill a rectangle; the part outside the canvas is trimmed.",
+      inputSchema: {
+        path: pathArg,
+        x: coord(),
+        y: coord(),
+        width: coord().min(1),
+        height: coord().min(1),
+        colorIndex: color(),
+        frame: frameArg,
+        layer: layerArg,
+      },
+    },
+    safe(async (a) => edit(a.path, (c) => `Filled ${rect(c, a.x, a.y, a.width, a.height, a.colorIndex)} pixel(s).`, a))
+  );
+
+  server.registerTool(
+    "draw",
+    {
+      description:
+        "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent). Shapes may extend past the canvas and are trimmed.",
+      inputSchema: {
+        path: pathArg,
+        steps: z.array(stepSchema).min(1).max(200),
+        frame: frameArg,
+        layer: layerArg,
+        tile: int().min(0).optional().describe("Tilesets: draw inside this tile, with (0, 0) at its top-left"),
+        mask: z
+          .strictObject({
+            rect: z
+              .tuple([coord(), coord(), coord().min(1), coord().min(1)])
+              .optional()
+              .describe("[x, y, width, height]"),
+            colors: z.array(color()).min(1).optional().describe("Only pixels that had these colours"),
+          })
+          .optional()
+          .describe("Only change pixels inside the rect and/or of these colours"),
+      },
+    },
+    safe(async (a) => {
+      const steps = a.steps as DrawStep[];
+      const sources = await loadBlitSources(steps);
+      return edit(
+        a.path,
+        (c) => {
+          const before = a.mask ? c.pixels.map((row) => [...row]) : undefined;
+          const done = applySteps(c, steps, sources);
+          const kept = before ? applyMask(c, before, a.mask!) : 0;
+          return `Applied ${steps.length} step(s): ${done.join(", ")} pixel(s)${kept ? `; mask kept ${kept} pixel(s) as they were` : ""}.`;
+        },
+        a
+      );
+    })
+  );
+
+  server.registerTool(
+    "transform_sprite",
+    {
+      description:
+        "Flip (h or v), rotate clockwise (90, 180, 270) or scale up (2x, 3x...) the whole sprite: every frame and layer.",
+      inputSchema: {
+        path: pathArg,
+        flip: z.enum(["h", "v"]).optional(),
+        rotate: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
+        scale: int().min(2).max(MAX_CANVAS_SIZE).optional(),
+      },
+    },
+    safe(async (a) => {
+      if (!a.flip && !a.rotate && !a.scale) throw new Error("Give flip, rotate or scale.");
+      const sprite = await ws.loadSprite(a.path);
+      if (sprite.tileset) {
+        throw new Error(
+          "This is a tileset: transforming the whole sheet would scramble its tiles. Redraw single tiles with draw's tile option."
+        );
+      }
+      return editAll(a.path, (c) => {
+        const from = `${c.width}x${c.height}`;
+        const did: string[] = [];
+        if (a.flip) {
+          flipCanvas(c, a.flip);
+          did.push(a.flip === "h" ? "flipped left-right" : "flipped top-bottom");
+        }
+        if (a.rotate) {
+          rotateCanvas(c, a.rotate);
+          did.push(`rotated ${a.rotate}°`);
+        }
+        if (a.scale) {
+          scaleCanvas(c, a.scale);
+          did.push(`scaled ${a.scale}x`);
+        }
+        const size = `${c.width}x${c.height}` === from ? "" : ` (${from} -> ${c.width}x${c.height})`;
+        return `${did.join(", ").replace(/^./, (ch) => ch.toUpperCase())}${size}.`;
+      });
+    })
+  );
+
+  server.registerTool(
+    "resize_sprite",
+    {
+      description: "Resize the canvas (1..128 per side), placing existing pixels by anchor.",
+      inputSchema: {
+        path: pathArg,
+        width: int().min(1).max(MAX_CANVAS_SIZE),
+        height: int().min(1).max(MAX_CANVAS_SIZE),
+        anchor: z
+          .enum(["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"])
+          .optional()
+          .default("top-left"),
+        clearSlice9IfInvalid: z.boolean().optional().default(false),
+      },
+    },
+    safe(async (a) =>
+      editAll(a.path, (c) => {
+        const res = resizeCanvas(c, a.width, a.height, a.anchor as ResizeAnchor, {
+          clearSlice9IfInvalid: a.clearSlice9IfInvalid,
+        });
+        const extras: string[] = [];
+        if (res.clippedPixels > 0) extras.push(`${res.clippedPixels} non-transparent pixel(s) clipped`);
+        if (res.clearedSlice9) extras.push("slice9 cleared");
+        return `Resized '${c.name}' from ${res.oldWidth}x${res.oldHeight} to ${c.width}x${c.height} (anchor: ${a.anchor})${extras.length ? `; ${extras.join(", ")}` : ""}.`;
+      })
+    )
+  );
+
+  server.registerTool(
+    "crop_sprite",
+    {
+      description: "Trim transparent borders, keeping optional padding.",
+      inputSchema: {
+        path: pathArg,
+        padding: int().min(0).optional().default(0),
+      },
+    },
+    safe(async (a) => {
+      // Every frame and layer is cropped to the same box: the content of all of them together
+      const bounds = unionBounds(await ws.loadSprite(a.path));
+      return editAll(a.path, (c) => {
+        const res = cropToContent(c, a.padding, bounds);
+        return `Cropped '${c.name}' from ${res.oldWidth}x${res.oldHeight} to ${res.width}x${res.height} (origin was (${res.minX},${res.minY}), padding ${a.padding}).`;
+      });
+    })
+  );
+
+  server.registerTool(
+    "clone_sprite",
+    {
+      description: "Copy a sprite to a new file, e.g. for animation frames or variants.",
+      inputSchema: {
+        src: pathArg.describe("Source sprite file to copy"),
+        dest: pathArg.describe("Destination sprite file path"),
+        name: z.string().optional().describe("Optional new sprite name (default: destination filename)"),
+        overwrite: z.boolean().optional().default(false),
+      },
+    },
+    safe(async (a) => {
+      await assertWritable(a.dest, a.overwrite);
+      const srcCanvas = await ws.loadSprite(a.src);
+      const copy = cloneCanvas(srcCanvas);
+      copy.name = (a.name ?? defaultName(a.dest)).trim();
+      if (!copy.name) throw new Error("Sprite name must be a non-empty string.");
+      const savedAbs = await ws.saveSprite(a.dest, copy);
+      return text(
+        `Cloned '${srcCanvas.name}' (${copy.width}x${copy.height}) from ${ws.display(ws.resolveRead(a.src))} to ${ws.display(savedAbs)} as '${copy.name}'.`
+      );
+    })
+  );
+
+  server.registerTool(
+    "undo",
+    {
+      description:
+        "Restore the previous version of a sprite (up to 20 steps; kept in .pixgen/history/ so it survives restarts).",
+      inputSchema: { path: pathArg },
+    },
+    safe(async (a) => {
+      const left = await ws.undo(a.path);
+      return text(`Undone. ${left} more undo step(s) available for ${a.path}; redo puts it back.`);
+    })
+  );
+
+  server.registerTool(
+    "redo",
+    {
+      description: "Put back what undo took away (until the sprite is changed again).",
+      inputSchema: { path: pathArg },
+    },
+    safe(async (a) => {
+      const left = await ws.redo(a.path);
+      return text(`Redone. ${left} more redo step(s) available for ${a.path}.`);
+    })
+  );
+}

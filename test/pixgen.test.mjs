@@ -5,29 +5,35 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
-import { PNG } from "pngjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { PNG } from "pngjs";
 
 import { formatCliHelp, parseCliArgs } from "../dist/cli.js";
-import { validatePalette, parseHexColor, parsePaletteProfile, listBuiltinPalettes, getBuiltinPalette } from "../dist/palette.js";
-import { newCanvas, parseSprite, serializeSprite, asciiPreview } from "../dist/sprite.js";
-import * as ops from "../dist/ops.js";
-import { renderScaled, renderSheet } from "../dist/render.js";
-import { packSprites } from "../dist/packer.js";
-import { importPng } from "../dist/importer.js";
-import { Workspace } from "../dist/workspace.js";
 import {
-  exportToDefold,
+  ATLAS_MARKER,
+  checkAgainstProfile,
+  exportDefoldAtlas,
   exportPng,
   exportSpritesheet,
-  exportDefoldAtlas,
+  exportToDefold,
   extractIniValue,
-  checkAgainstProfile,
-  ATLAS_MARKER,
   MULTI_ATLAS_MARKER,
 } from "../dist/exporter.js";
+import { importPng } from "../dist/importer.js";
+import * as ops from "../dist/ops.js";
+import { packSprites } from "../dist/packer.js";
+import {
+  getBuiltinPalette,
+  listBuiltinPalettes,
+  parseHexColor,
+  parsePaletteProfile,
+  validatePalette,
+} from "../dist/palette.js";
+import { renderScaled, renderSheet } from "../dist/render.js";
+import { asciiPreview, newCanvas, parseSprite, serializeSprite } from "../dist/sprite.js";
 import { PIXGEN_VERSION } from "../dist/version.js";
+import { Workspace } from "../dist/workspace.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -54,19 +60,52 @@ describe("Palette validation", () => {
     assert.throws(() => validatePalette(["#00000000", "#FF000080"]));
     assert.throws(() => validatePalette(["#00000000", "#00000000"]));
     assert.deepEqual(validatePalette(["#00000000", "#1a1c2c", "#B13E53", "#FFFFFF"]), [
-      "#00000000", "#1A1C2CFF", "#B13E53FF", "#FFFFFFFF",
+      "#00000000",
+      "#1A1C2CFF",
+      "#B13E53FF",
+      "#FFFFFFFF",
     ]);
   });
 
   it("A7 parses palette files with named colours and rejects repeats", () => {
     const p = parsePaletteProfile(
-      JSON.stringify({ name: "farm", colors: [{ name: "outline", hex: "#2b1d1a" }, { name: "leaf", hex: "#3a7d44" }] })
+      JSON.stringify({
+        name: "farm",
+        colors: [
+          { name: "outline", hex: "#2b1d1a" },
+          { name: "leaf", hex: "#3a7d44" },
+        ],
+      })
     );
     assert.equal(p.name, "farm");
     assert.deepEqual(p.palette, ["#00000000", "#2B1D1AFF", "#3A7D44FF"]);
     assert.deepEqual(p.names, ["transparent", "outline", "leaf"]);
-    assert.throws(() => parsePaletteProfile(JSON.stringify({ name: "x", colors: [{ name: "a", hex: "#111" }, { name: "a", hex: "#222" }] })), /used twice/);
-    assert.throws(() => parsePaletteProfile(JSON.stringify({ name: "x", colors: [{ name: "a", hex: "#111" }, { name: "b", hex: "#111111" }] })), /repeats colour/);
+    assert.throws(
+      () =>
+        parsePaletteProfile(
+          JSON.stringify({
+            name: "x",
+            colors: [
+              { name: "a", hex: "#111" },
+              { name: "a", hex: "#222" },
+            ],
+          })
+        ),
+      /used twice/
+    );
+    assert.throws(
+      () =>
+        parsePaletteProfile(
+          JSON.stringify({
+            name: "x",
+            colors: [
+              { name: "a", hex: "#111" },
+              { name: "b", hex: "#111111" },
+            ],
+          })
+        ),
+      /repeats colour/
+    );
     assert.throws(() => parsePaletteProfile("{"), /not valid JSON/);
   });
 });
@@ -89,14 +128,17 @@ describe("UI panels and pixmaps", () => {
     assert.equal(ops.pixmap(c, 0, 0, ["a.b", " a"], { a: 1, b: 2 }), 3);
     assert.deepEqual(rows(c), ["1.2", ".1."]);
     assert.throws(() => ops.pixmap(c, 0, 0, ["z"], { a: 1 }), /not in key/);
-    assert.throws(() => ops.pixmap(c, 2, 0, ["aa"], { a: 1 }), /out of bounds/);
+    assert.throws(() => ops.pixmap(c, 2, 0, ["aa"], { a: 1 }), /x=\d+ is outside the \d+x\d+ canvas/);
   });
 });
 
 describe("A2 sprite files", () => {
   it("round-trip through a diff-friendly file and reject malformed ones", () => {
     const c = newCanvas("cup", 4, 3, PAL, "art/palette.json");
-    ops.setPixels(c, [[0, 0, 1], [3, 2, 3]]);
+    ops.setPixels(c, [
+      [0, 0, 1],
+      [3, 2, 3],
+    ]);
     const text = serializeSprite(c);
     const parsed = JSON.parse(text);
     assert.deepEqual(parsed.rows, ["1...", "....", "...3"]);
@@ -113,7 +155,10 @@ describe("A2 sprite files", () => {
   it("ASCII preview keeps rulers and legend", () => {
     const c = newCanvas("potion", 16, 16, PAL);
     ops.rect(c, 5, 5, 4, 4, 2);
-    ops.setPixels(c, [[0, 0, 1], [6, 6, 3]]);
+    ops.setPixels(c, [
+      [0, 0, 1],
+      [6, 6, 3],
+    ]);
     const preview = asciiPreview(c);
     assert.match(preview, /Canvas: potion \(16x16\)/);
     assert.match(preview, /00: 1\.\.\.\.\.\.\.\.\.\.\.\.\.\.\./);
@@ -127,8 +172,11 @@ describe("A6 shapes and A1 trimming", () => {
     assert.equal(ops.rect(c, 2, 2, 5, 5, 1), 4);
     assert.deepEqual(rows(c), ["....", "....", "..11", "..11"]);
     assert.equal(ops.rect(c, -3, -3, 2, 2, 1), 0);
-    assert.throws(() => ops.setPixels(c, [[4, 0, 1]]), /out of bounds/);
-    assert.throws(() => ops.setPixels(c, [[0, 0, 9]]), /colorIndex/);
+    assert.throws(() => ops.setPixels(c, [[4, 0, 1]]), /x=4 is outside the 4x\d+ canvas \(x must be 0\.\.3\)/);
+    assert.throws(
+      () => ops.setPixels(c, [[0, 0, 9]]),
+      /color=9 isn.t in this sprite.s palette \(0\.\.3; 0 is transparent\)/
+    );
   });
 
   it("rect outline, line, circle, flood fill", () => {
@@ -157,12 +205,19 @@ describe("A6 shapes and A1 trimming", () => {
     assert.equal(rows(o)[3], "1......1", "outline ellipse is hollow");
     const t = newCanvas("t", 10, 10, PAL);
     ops.ellipse(t, 0, 0, 10, 10, 1, false);
-    assert.deepEqual(rows(t).slice(0, 3), ["...1111...", "..1....1..", ".1......1."], "outline is one pixel thick, no doubled corners");
+    assert.deepEqual(
+      rows(t).slice(0, 3),
+      ["...1111...", "..1....1..", ".1......1."],
+      "outline is one pixel thick, no doubled corners"
+    );
   });
 
   it("mirror, outline, replace", () => {
     const c = newCanvas("t", 5, 3, PAL);
-    ops.setPixels(c, [[0, 1, 2], [1, 1, 2]]);
+    ops.setPixels(c, [
+      [0, 1, 2],
+      [1, 1, 2],
+    ]);
     ops.mirrorX(c, "left");
     assert.deepEqual(rows(c), [".....", "22.22", "....."]);
     ops.outline(c, 1);
@@ -189,7 +244,7 @@ describe("A6 shapes and A1 trimming", () => {
 
     const stamp = newCanvas("s", 6, 6, PAL);
     ops.rect(stamp, 1, 1, 3, 3, 2);
-    ops.selOutline(stamp, { "2": 1 }, 3);
+    ops.selOutline(stamp, { 2: 1 }, 3);
     assert.equal(stamp.pixels[0][2], 1, "selective outline uses mapped color");
     ops.dropShadow(stamp, 3, 0, 1);
     assert.equal(stamp.pixels[5][2], 3, "drop shadow below");
@@ -274,7 +329,10 @@ describe("Defold export (A1 fixes, A8)", () => {
   it("writes PNG + atlas and warns on non-nearest filtering", async () => {
     const root = await tmp();
     try {
-      await fs.writeFile(path.join(root, "game.project"), "[graphics]\ndefault_texture_min_filter = linear\ndefault_texture_mag_filter = linear\n");
+      await fs.writeFile(
+        path.join(root, "game.project"),
+        "[graphics]\ndefault_texture_min_filter = linear\ndefault_texture_mag_filter = linear\n"
+      );
       const ws = new Workspace({ root });
       const c = newCanvas("health_potion", 16, 16, PAL);
       ops.setPixels(c, [[1, 2, 2]]);
@@ -306,7 +364,10 @@ describe("Defold export (A1 fixes, A8)", () => {
       const ws = new Workspace({ root });
       const c = newCanvas("coin", 4, 4, PAL);
       await fs.mkdir(path.join(root, "art"), { recursive: true });
-      await fs.writeFile(path.join(root, "art", "coin.atlas"), "images { image: \"/a.png\" }\nimages { image: \"/b.png\" }\n");
+      await fs.writeFile(
+        path.join(root, "art", "coin.atlas"),
+        'images { image: "/a.png" }\nimages { image: "/b.png" }\n'
+      );
       const res = await exportToDefold(ws, c, "art", "coin");
       assert.equal(res.atlasWritten, false);
       assert.match(await fs.readFile(path.join(root, "art", "coin.atlas"), "utf8"), /b\.png/);
@@ -333,7 +394,9 @@ describe("Defold export (A1 fixes, A8)", () => {
       ops.setPixels(c, [[0, 0, 1]]);
       const out = await exportPng(ws, c, "assets/art", "leaf");
       assert.deepEqual(await fs.readdir(path.dirname(out)), ["leaf.png"]);
-      const profile = parsePaletteProfile(JSON.stringify({ name: "farm", colors: [{ name: "outline", hex: "#2b1d1a" }] }));
+      const profile = parsePaletteProfile(
+        JSON.stringify({ name: "farm", colors: [{ name: "outline", hex: "#2b1d1a" }] })
+      );
       checkAgainstProfile(c, profile); // only the outline colour is used
       ops.setPixels(c, [[1, 1, 2]]);
       assert.throws(() => checkAgainstProfile(c, profile), /#FF00FFFF/);
@@ -346,7 +409,11 @@ describe("Defold export (A1 fixes, A8)", () => {
 describe("A9 import_png", () => {
   it("round-trips exactly and snaps off-palette pixels to the nearest colour", () => {
     const c = newCanvas("t", 3, 2, PAL);
-    ops.setPixels(c, [[0, 0, 1], [1, 0, 2], [2, 1, 3]]);
+    ops.setPixels(c, [
+      [0, 0, 1],
+      [1, 0, 2],
+      [2, 1, 3],
+    ]);
     const exact = importPng(renderScaled(c), "t", PAL);
     assert.deepEqual(exact.canvas.pixels, c.pixels);
     assert.equal(exact.snapped, 0);
@@ -370,22 +437,77 @@ describe("MCP stdio server end-to-end", () => {
     const client = new Client({ name: "pixgen-test-client", version: "1.0.0" });
     const call = async (name, args) => client.callTool({ name, arguments: args });
     try {
-      await fs.writeFile(path.join(root, "game.project"), "[graphics]\ndefault_texture_min_filter = nearest\ndefault_texture_mag_filter = nearest\n");
-      await fs.writeFile(path.join(root, "palette.json"), JSON.stringify({
-        name: "test", colors: [{ name: "outline", hex: "#1A1C2C" }, { name: "red", hex: "#B13E53" }, { name: "white", hex: "#FFFFFF" }],
-      }));
+      await fs.writeFile(
+        path.join(root, "game.project"),
+        "[graphics]\ndefault_texture_min_filter = nearest\ndefault_texture_mag_filter = nearest\n"
+      );
+      await fs.writeFile(
+        path.join(root, "palette.json"),
+        JSON.stringify({
+          name: "test",
+          colors: [
+            { name: "outline", hex: "#1A1C2C" },
+            { name: "red", hex: "#B13E53" },
+            { name: "white", hex: "#FFFFFF" },
+          ],
+        })
+      );
       await client.connect(transport);
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
       assert.deepEqual(names, [
-        "clone_sprite", "create_palette", "create_sprite", "create_stack", "crop_sprite", "draw", "export_defold_atlas", "export_png",
-        "export_spritesheet", "export_stack", "export_to_defold", "export_variants", "fill_rect", "get_ascii_preview",
-        "import_png", "lint_sprite", "list_palettes", "load_palette_profile", "preview", "preview_stack", "render_sheet",
-        "resize_sprite", "set_palette", "set_pixels", "set_slice9", "undo",
+        "clone_sprite",
+        "create_palette",
+        "create_sprite",
+        "create_stack",
+        "create_tileset",
+        "crop_sprite",
+        "draw",
+        "edit_frames",
+        "edit_layers",
+        "export_aseprite",
+        "export_defold_atlas",
+        "export_png",
+        "export_spritesheet",
+        "export_stack",
+        "export_tileset",
+        "export_to_defold",
+        "export_to_godot",
+        "export_variants",
+        "fill_rect",
+        "generate_autotile",
+        "generate_ramp",
+        "get_ascii_preview",
+        "import_aseprite",
+        "import_palette",
+        "import_png",
+        "lint_sprite",
+        "list_palettes",
+        "load_palette_profile",
+        "preview",
+        "preview_animation",
+        "preview_stack",
+        "preview_tiling",
+        "redo",
+        "render_sheet",
+        "resize_sprite",
+        "set_palette",
+        "set_pixels",
+        "set_slice9",
+        "transform_sprite",
+        "undo",
       ]);
 
       const promptNames = (await client.listPrompts()).prompts.map((p) => p.name).sort();
-      assert.deepEqual(promptNames, ["create-animation-frames", "create-pixel-sprite", "create-sprite-stack", "create-ui-panel"]);
-      const promptRes = await client.getPrompt({ name: "create-pixel-sprite", arguments: { subject: "coin", size: "16x16" } });
+      assert.deepEqual(promptNames, [
+        "create-animation-frames",
+        "create-pixel-sprite",
+        "create-sprite-stack",
+        "create-ui-panel",
+      ]);
+      const promptRes = await client.getPrompt({
+        name: "create-pixel-sprite",
+        arguments: { subject: "coin", size: "16x16" },
+      });
       assert.match(promptRes.messages[0].content.text, /coin/);
 
       const created = await call("create_sprite", { path: "src/potion.pxdef.json", paletteProfile: "palette.json" });
@@ -422,7 +544,11 @@ describe("MCP stdio server end-to-end", () => {
       assert.ok(!undone.isError, undone.content[0].text);
       assert.equal(await fs.readFile(path.join(root, "src/potion.pxdef.json"), "utf8"), saved);
 
-      const sheet = await call("render_sheet", { paths: ["src/potion.pxdef.json", "src/potion.pxdef.json"], outPath: "review/sheet.png", scale: 2 });
+      const sheet = await call("render_sheet", {
+        paths: ["src/potion.pxdef.json", "src/potion.pxdef.json"],
+        outPath: "review/sheet.png",
+        scale: 2,
+      });
       assert.equal(sheet.content[0].type, "image");
       assert.ok((await fs.stat(path.join(root, "review/sheet.png"))).isFile());
 
@@ -434,7 +560,11 @@ describe("MCP stdio server end-to-end", () => {
       assert.ok(outside.isError);
       assert.match(outside.content[0].text, /outside the Pixgen root/);
 
-      const imported = await call("import_png", { png: "assets/sprites/potion.png", path: "src/copy.pxdef.json", paletteProfile: "palette.json" });
+      const imported = await call("import_png", {
+        png: "assets/sprites/potion.png",
+        path: "src/copy.pxdef.json",
+        paletteProfile: "palette.json",
+      });
       assert.match(imported.content[0].text, /every pixel matched/);
       const copy = JSON.parse(await fs.readFile(path.join(root, "src/copy.pxdef.json"), "utf8"));
       assert.deepEqual(copy.rows, JSON.parse(saved).rows);
@@ -464,7 +594,7 @@ describe("MCP stdio server end-to-end", () => {
       const varRes = await call("export_variants", {
         path: "src/btn.pxdef.json",
         outputDir: "assets/ui",
-        variants: [{ name: "btn_alt", replaceMap: { "2": 3 } }],
+        variants: [{ name: "btn_alt", replaceMap: { 2: 3 } }],
       });
       assert.ok(!varRes.isError, varRes.content[0].text);
       assert.ok((await fs.stat(path.join(root, "assets/ui/btn_alt.png"))).isFile());
@@ -527,7 +657,12 @@ describe("MCP stdio server end-to-end", () => {
       assert.equal(croppedCanvas.width, 6);
       assert.equal(croppedCanvas.height, 6);
 
-      const resized = await call("resize_sprite", { path: "src/walk_01.pxdef.json", width: 10, height: 10, anchor: "center" });
+      const resized = await call("resize_sprite", {
+        path: "src/walk_01.pxdef.json",
+        width: 10,
+        height: 10,
+        anchor: "center",
+      });
       assert.ok(!resized.isError, resized.content[0].text);
 
       // Blit from potion (different palette) onto walk_02 using mapColors: "nearest"
@@ -545,18 +680,44 @@ describe("MCP stdio server end-to-end", () => {
 
 describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
   it("parses CLI flags and runs --help / --version cleanly", async () => {
-    assert.deepEqual(parseCliArgs([]), { action: "run", root: undefined, strictRoot: undefined });
+    assert.deepEqual(parseCliArgs([]), {
+      action: "run",
+      root: undefined,
+      strictRoot: undefined,
+      allowAnyPath: undefined,
+      tools: undefined,
+    });
     assert.deepEqual(parseCliArgs(["--help"]), { action: "help" });
     assert.deepEqual(parseCliArgs(["-v"]), { action: "version" });
     assert.deepEqual(parseCliArgs(["--root", "./proj", "--strict-root"]), {
       action: "run",
       root: "./proj",
       strictRoot: true,
+      allowAnyPath: undefined,
+      tools: undefined,
     });
-    assert.deepEqual(parseCliArgs(["--root=./proj"]), { action: "run", root: "./proj", strictRoot: undefined });
+    assert.deepEqual(parseCliArgs(["--root=./proj"]), {
+      action: "run",
+      root: "./proj",
+      strictRoot: undefined,
+      allowAnyPath: undefined,
+      tools: undefined,
+    });
+    assert.deepEqual(parseCliArgs(["--allow-any-path"]), {
+      action: "run",
+      root: undefined,
+      strictRoot: undefined,
+      allowAnyPath: true,
+      tools: undefined,
+    });
+    assert.equal(parseCliArgs(["--tools", "core"]).tools, "core");
+    assert.equal(parseCliArgs(["--tools=full"]).tools, "full");
+    assert.throws(() => parseCliArgs(["--tools", "tiny"]), /--tools must be core or full, got "tiny"/);
+    assert.throws(() => parseCliArgs(["--tools"]), /Missing profile after --tools/);
     assert.throws(() => parseCliArgs(["--unknown"]), /Unknown argument/);
     assert.throws(() => parseCliArgs(["--root"]), /Missing directory argument/);
     assert.match(formatCliHelp(), /--strict-root/);
+    assert.match(formatCliHelp(), /--allow-any-path/);
 
     const verOut = await execFileAsync("node", [path.resolve("dist/index.js"), "--version"]);
     assert.equal(verOut.stdout.trim(), `pixgen ${PIXGEN_VERSION}`);
@@ -569,10 +730,7 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
     const root = path.join(outer, "workspace");
     await fs.mkdir(root, { recursive: true });
     try {
-      await fs.writeFile(
-        path.join(root, "pixgen.config.json"),
-        JSON.stringify({ root: ".", strictRoot: true })
-      );
+      await fs.writeFile(path.join(root, "pixgen.config.json"), JSON.stringify({ root: ".", strictRoot: true }));
       const outsideSprite = newCanvas("out", 2, 2, PAL);
       await fs.writeFile(path.join(outer, "secret.pxdef.json"), serializeSprite(outsideSprite));
 
@@ -586,7 +744,11 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
       const loaded = await wsPermissive.loadSprite("../secret.pxdef.json");
       assert.equal(loaded.name, "out");
 
-      const cliOverride = Workspace.discover(root, { PIXGEN_STRICT_ROOT: "0", PIXGEN_ROOT: outer }, { strictRoot: true });
+      const cliOverride = Workspace.discover(
+        root,
+        { PIXGEN_STRICT_ROOT: "0", PIXGEN_ROOT: outer },
+        { strictRoot: true }
+      );
       assert.equal(cliOverride.strictRoot, true);
       assert.equal(cliOverride.root, outer);
 
@@ -617,7 +779,10 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
 
   it("resizes across anchors, crops with slice9 adjustment, and blits with mapColors nearest", () => {
     const c = newCanvas("box", 4, 4, PAL, undefined, [1, 1, 1, 1]);
-    ops.setPixels(c, [[1, 1, 2], [2, 2, 3]]);
+    ops.setPixels(c, [
+      [1, 1, 2],
+      [2, 2, 3],
+    ]);
     ops.resizeCanvas(c, 6, 6, "bottom-right");
     assert.equal(c.width, 6);
     assert.equal(c.pixels[3][3], 2);
@@ -671,8 +836,18 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
       const res = await exportSpritesheet(
         ws,
         [
-          { inputPath: "big.pxdef.json", absPath: path.join(dir, "big.pxdef.json"), displayPath: "big.pxdef.json", canvas: a },
-          { inputPath: "small.pxdef.json", absPath: path.join(dir, "small.pxdef.json"), displayPath: "small.pxdef.json", canvas: b },
+          {
+            inputPath: "big.pxdef.json",
+            absPath: path.join(dir, "big.pxdef.json"),
+            displayPath: "big.pxdef.json",
+            canvas: a,
+          },
+          {
+            inputPath: "small.pxdef.json",
+            absPath: path.join(dir, "small.pxdef.json"),
+            displayPath: "small.pxdef.json",
+            canvas: b,
+          },
         ],
         {
           outputDir: "out",
@@ -713,14 +888,36 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
       const res = await exportDefoldAtlas(ws, {
         outputDir: "atlases",
         atlasName: "chars",
-        images: [{ inputPath: "gem.pxdef.json", absPath: path.join(dir, "gem.pxdef.json"), displayPath: "gem.pxdef.json", canvas: icon }],
+        images: [
+          {
+            inputPath: "gem.pxdef.json",
+            absPath: path.join(dir, "gem.pxdef.json"),
+            displayPath: "gem.pxdef.json",
+            canvas: icon,
+          },
+        ],
         animations: [
           {
             id: "idle",
             frames: [
-              { inputPath: "i1.pxdef.json", absPath: path.join(dir, "i1.pxdef.json"), displayPath: "i1.pxdef.json", canvas: f1 },
-              { inputPath: "i2.pxdef.json", absPath: path.join(dir, "i2.pxdef.json"), displayPath: "i2.pxdef.json", canvas: f2 },
-              { inputPath: "i1.pxdef.json", absPath: path.join(dir, "i1.pxdef.json"), displayPath: "i1.pxdef.json", canvas: f1 },
+              {
+                inputPath: "i1.pxdef.json",
+                absPath: path.join(dir, "i1.pxdef.json"),
+                displayPath: "i1.pxdef.json",
+                canvas: f1,
+              },
+              {
+                inputPath: "i2.pxdef.json",
+                absPath: path.join(dir, "i2.pxdef.json"),
+                displayPath: "i2.pxdef.json",
+                canvas: f2,
+              },
+              {
+                inputPath: "i1.pxdef.json",
+                absPath: path.join(dir, "i1.pxdef.json"),
+                displayPath: "i1.pxdef.json",
+                canvas: f1,
+              },
             ],
             fps: 8,
             playback: "PLAYBACK_LOOP_PINGPONG",
@@ -739,7 +936,14 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
       const kept = await exportDefoldAtlas(ws, {
         outputDir: "atlases",
         atlasName: "chars",
-        images: [{ inputPath: "gem.pxdef.json", absPath: path.join(dir, "gem.pxdef.json"), displayPath: "gem.pxdef.json", canvas: icon }],
+        images: [
+          {
+            inputPath: "gem.pxdef.json",
+            absPath: path.join(dir, "gem.pxdef.json"),
+            displayPath: "gem.pxdef.json",
+            canvas: icon,
+          },
+        ],
       });
       assert.equal(kept.atlasWritten, false);
       assert.equal(await fs.readFile(res.atlasPath, "utf8"), "# hand-edited atlas\n");

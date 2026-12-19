@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { assertImageSize } from "./limits.js";
 import { parseHexColor } from "./palette.js";
 import type { CanvasState, RGBA } from "./types.js";
 
@@ -53,11 +54,11 @@ function drawInto(png: PNG, canvas: CanvasState, ox: number, oy: number, o: Scal
   const bg = o.background && o.background !== "checker" ? parseHexColor(o.background).rgba : undefined;
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
-      const idx = canvas.pixels[y][x];
+      const idx = canvas.pixels[y]![x]!;
       for (let sy = 0; sy < scale; sy++) {
         for (let sx = 0; sx < scale; sx++) {
           let c: RGBA;
-          if (idx !== 0) c = colors[idx];
+          if (idx !== 0) c = colors[idx]!;
           else if (o.background === "checker") {
             const cell = Math.max(1, Math.floor(scale / 2));
             c = (Math.floor((x * scale + sx) / cell) + Math.floor((y * scale + sy) / cell)) % 2 ? CHECK_A : CHECK_B;
@@ -120,6 +121,12 @@ export function renderSheet(canvases: CanvasState[], o: SheetOptions = {}): Buff
   const cellH = Math.max(...canvases.map((c) => c.height)) * scale;
   const width = columns * cellW + (columns + 1) * gap;
   const height = rows * cellH + (rows + 1) * gap;
+  assertImageSize(
+    width,
+    height,
+    "sheet",
+    "Use a smaller scale, set columns, or split the sprites over several sheets."
+  );
   const png = new PNG({ width, height, colorType: 6 });
   const gapC = parseHexColor(o.gapColor ?? "#15171c").rgba;
   const bg = o.background ?? "#33383f";
@@ -130,7 +137,8 @@ export function renderSheet(canvases: CanvasState[], o: SheetOptions = {}): Buff
     const row = Math.floor(i / columns);
     const cx = gap + col * (cellW + gap);
     const cy = gap + row * (cellH + gap);
-    for (let y = 0; y < cellH; y++) for (let x = 0; x < cellW; x++) put(png, cx + x, cy + y, o.grayscale ? gray(bgC) : bgC);
+    for (let y = 0; y < cellH; y++)
+      for (let x = 0; x < cellW; x++) put(png, cx + x, cy + y, o.grayscale ? gray(bgC) : bgC);
     // Centre smaller sprites in their cell
     const ox = cx + Math.floor((cellW - c.width * scale) / 2);
     const oy = cy + Math.floor((cellH - c.height * scale) / 2);

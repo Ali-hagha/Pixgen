@@ -19,6 +19,9 @@ export const DEFAULT_PALETTE: string[] = [
  * Returns normalized #RRGGBBAA (uppercase) and RGBA components.
  */
 export function parseHexColor(input: string): { normalized: string; rgba: RGBA } {
+  if (typeof input !== "string") {
+    throw new Error(`Invalid hex color ${JSON.stringify(input)}: must be a string such as "#FF0000".`);
+  }
   const trimmed = input.trim();
   if (!trimmed.startsWith("#")) {
     throw new Error(`Invalid hex color "${input}": must start with '#'.`);
@@ -31,9 +34,9 @@ export function parseHexColor(input: string): { normalized: string; rgba: RGBA }
   let aHex: string;
 
   if (/^[0-9a-fA-F]{3}$/.test(raw)) {
-    rHex = raw[0] + raw[0];
-    gHex = raw[1] + raw[1];
-    bHex = raw[2] + raw[2];
+    rHex = raw[0]!.repeat(2);
+    gHex = raw[1]!.repeat(2);
+    bHex = raw[2]!.repeat(2);
     aHex = "FF";
   } else if (/^[0-9a-fA-F]{6}$/.test(raw)) {
     rHex = raw.slice(0, 2);
@@ -46,9 +49,7 @@ export function parseHexColor(input: string): { normalized: string; rgba: RGBA }
     bHex = raw.slice(4, 6);
     aHex = raw.slice(6, 8);
   } else {
-    throw new Error(
-      `Invalid hex color "${input}": expected #RGB, #RRGGBB, or #RRGGBBAA.`
-    );
+    throw new Error(`Invalid hex color "${input}": expected #RGB, #RRGGBB, or #RRGGBBAA.`);
   }
 
   const r = parseInt(rHex, 16);
@@ -68,28 +69,22 @@ export function parseHexColor(input: string): { normalized: string; rgba: RGBA }
  */
 export function validatePalette(colors: string[]): string[] {
   if (!Array.isArray(colors) || colors.length < 2) {
-    throw new Error(
-      "Palette must contain at least 2 entries: index 0 (#00000000) and at least 1 opaque color."
-    );
+    throw new Error("Palette must contain at least 2 entries: index 0 (#00000000) and at least 1 opaque color.");
   }
 
   const normalizedPalette: string[] = [];
 
   for (let i = 0; i < colors.length; i++) {
-    const { normalized, rgba } = parseHexColor(colors[i]);
+    const { normalized, rgba } = parseHexColor(colors[i]!);
 
     if (i === 0) {
       if (rgba.a !== 0 || normalized !== TRANSPARENT_HEX) {
-        throw new Error(
-          `Palette index 0 must be pure transparency (${TRANSPARENT_HEX}), got "${colors[i]}".`
-        );
+        throw new Error(`Palette index 0 must be pure transparency (${TRANSPARENT_HEX}), got "${colors[i]}".`);
       }
       normalizedPalette.push(TRANSPARENT_HEX);
     } else {
       if (rgba.a === 0) {
-        throw new Error(
-          `Palette index ${i} ("${colors[i]}") is fully transparent. Only index 0 may be transparent.`
-        );
+        throw new Error(`Palette index ${i} ("${colors[i]}") is fully transparent. Only index 0 may be transparent.`);
       }
       if (rgba.a !== 255) {
         throw new Error(
@@ -276,7 +271,7 @@ export function nearestColorIndex(palette: string[], r: number, g: number, b: nu
   let best = 1;
   let bestDist = Infinity;
   for (let i = 1; i < palette.length; i++) {
-    const c = parseHexColor(palette[i]).rgba;
+    const c = parseHexColor(palette[i]!).rgba;
     const d = (c.r - r) ** 2 + (c.g - g) ** 2 + (c.b - b) ** 2;
     if (d < bestDist) {
       bestDist = d;

@@ -3,6 +3,8 @@ export interface GifFrame {
   height: number;
   /** width * height * 4 bytes. Pixels with alpha below 128 are written as transparent. */
   rgba: Uint8Array;
+  /** This frame's delay in hundredths of a second (2..65535); overrides opts.fps. */
+  delayCs?: number;
 }
 
 export interface GifOptions {
@@ -75,9 +77,9 @@ function writeLzw(out: ByteWriter, indices: Uint8Array, minCodeSize: number): vo
 
   out.byte(minCodeSize);
   emit(clearCode);
-  let prefix = indices[0];
+  let prefix = indices[0]!;
   for (let i = 1; i < indices.length; i++) {
-    const key = (prefix << 8) | indices[i];
+    const key = (prefix << 8) | indices[i]!;
     const known = table.get(key);
     if (known !== undefined) {
       prefix = known;
@@ -93,7 +95,7 @@ function writeLzw(out: ByteWriter, indices: Uint8Array, minCodeSize: number): vo
       if (next === 1 << codeSize) codeSize++;
       table.set(key, next++);
     }
-    prefix = indices[i];
+    prefix = indices[i]!;
   }
   emit(prefix);
   // The decoder adds one more entry here, which may widen its next code
@@ -110,7 +112,7 @@ function writeLzw(out: ByteWriter, indices: Uint8Array, minCodeSize: number): vo
  */
 export function encodeAnimatedGif(frames: GifFrame[], opts: GifOptions = {}): Buffer {
   if (frames.length === 0) throw new Error("A GIF needs at least one frame.");
-  const { width, height } = frames[0];
+  const { width, height } = frames[0]!;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new Error(`GIF frames need a positive whole size, got ${width}x${height}.`);
   }
@@ -133,7 +135,7 @@ export function encodeAnimatedGif(frames: GifFrame[], opts: GifOptions = {}): Bu
     }
     const indices = new Uint8Array(width * height);
     for (let i = 0, o = 0; i < indices.length; i++, o += 4) {
-      const key = f.rgba[o + 3] < 128 ? TRANSPARENT : (f.rgba[o] << 16) | (f.rgba[o + 1] << 8) | f.rgba[o + 2];
+      const key = f.rgba[o + 3]! < 128 ? TRANSPARENT : (f.rgba[o]! << 16) | (f.rgba[o + 1]! << 8) | f.rgba[o + 2]!;
       let idx = colorIndex.get(key);
       if (idx === undefined) {
         idx = colorIndex.size;
@@ -174,7 +176,9 @@ export function encodeAnimatedGif(frames: GifFrame[], opts: GifOptions = {}): Bu
   out.u16(loopCount);
   out.byte(0);
 
-  for (const indices of indexed) {
+  for (const [n, indices] of indexed.entries()) {
+    const own = frames[n]!.delayCs;
+    const frameDelay = own === undefined ? delay : Math.min(0xffff, Math.max(2, Math.round(own)));
     const hasTransparency = transparentIndex !== undefined;
     // With transparency each frame must be cleared before the next one; otherwise it is simply painted over
     const disposal = hasTransparency ? 2 : 1;
@@ -182,7 +186,7 @@ export function encodeAnimatedGif(frames: GifFrame[], opts: GifOptions = {}): Bu
     out.byte(0xf9);
     out.byte(4);
     out.byte((disposal << 2) | (hasTransparency ? 1 : 0));
-    out.u16(delay);
+    out.u16(frameDelay);
     out.byte(transparentIndex ?? 0);
     out.byte(0);
 

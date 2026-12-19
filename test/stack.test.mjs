@@ -3,9 +3,9 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { PNG } from "pngjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { PNG } from "pngjs";
 
 import { checkAgainstProfile, exportStack } from "../dist/exporter.js";
 import { encodeAnimatedGif, gifDelayCs } from "../dist/gif.js";
@@ -271,7 +271,16 @@ describe("Thin detail check", () => {
     const found = findThinDetails(block(1));
     assert.equal(found.length, 1);
     const { angles, ...where } = found[0];
-    assert.deepEqual(where, { firstSlice: 0, lastSlice: 2, colorIndex: 2, hex: "#00FF00FF", x0: 1, y0: 5, x1: 1, y1: 9 });
+    assert.deepEqual(where, {
+      firstSlice: 0,
+      lastSlice: 2,
+      colorIndex: 2,
+      hex: "#00FF00FF",
+      x0: 1,
+      y0: 5,
+      x1: 1,
+      y1: 9,
+    });
     assert.ok(angles.length > 0);
 
     // The renderer agrees: far less green there than with a 2px strip
@@ -293,7 +302,7 @@ describe("Thin detail check", () => {
 
   it("skips stacks that are too large to check quickly", () => {
     const big = newCanvas("big", 128, 128, PAL);
-    big.pixels.forEach((row) => row.fill(1));
+    for (const row of big.pixels) row.fill(1);
     big.pixels[60][0] = 2;
     assert.equal(findThinDetails(Array(200).fill(big), { layerSpacing: 4 }), undefined);
   });
@@ -315,7 +324,10 @@ describe("Stack export", () => {
       [meta.format, meta.sliceCount, meta.layerSpacing, meta.yScale, meta.image],
       ["pixgen-stack", 3, 2, 0.6, "hut.png"]
     );
-    assert.deepEqual(meta.frames.map((f) => f.name), ["00_wall", "01_wall", "02_roof"]);
+    assert.deepEqual(
+      meta.frames.map((f) => f.name),
+      ["00_wall", "01_wall", "02_roof"]
+    );
     assert.deepEqual(meta.frames[2], { z: 2, name: "02_roof", x: 4, y: 0, w: 2, h: 2 });
 
     const v = await exportStack(ws, [a, b], { outputDir: "out", name: "tall", direction: "vertical", extrude: 1 });
@@ -328,7 +340,11 @@ describe("Stack export", () => {
 describe("Stack tools over MCP", () => {
   it("previews and exports, and keeps to the sandbox", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "pixgen-stack-mcp-"));
-    for (const [i, rows] of [["11", "11"], ["22", "22"], ["3.", ".."]].entries()) {
+    for (const [i, rows] of [
+      ["11", "11"],
+      ["22", "22"],
+      ["3.", ".."],
+    ].entries()) {
       await fs.writeFile(path.join(root, `s${i}.pxdef.json`), serializeSprite(slice(rows, `s${i}`)));
     }
     const client = new Client({ name: "stack-test", version: "1.0.0" });
@@ -339,7 +355,11 @@ describe("Stack tools over MCP", () => {
     try {
       const paths = ["s0.pxdef.json", "s1.pxdef.json", "s1.pxdef.json", "s2.pxdef.json"];
       const shown = await call("preview_stack", {
-        paths, outPath: "out/turn.png", outGifPath: "out/turn.gif", gifFrames: 6, fps: 15,
+        paths,
+        outPath: "out/turn.png",
+        outGifPath: "out/turn.gif",
+        gifFrames: 6,
+        fps: 15,
       });
       assert.ok(!shown.isError, shown.content[0].text);
       const inline = Buffer.from(shown.content[0].data, "base64");
@@ -375,7 +395,11 @@ describe("Agent guidance and one-call stacks", () => {
       new StdioClientTransport({ command: "node", args: [path.resolve("dist/index.js"), "--root", root] })
     );
     const call = (name, args) => client.callTool({ name, arguments: args });
-    const exists = (p) => fs.stat(path.join(root, p)).then(() => true, () => false);
+    const exists = (p) =>
+      fs.stat(path.join(root, p)).then(
+        () => true,
+        () => false
+      );
     try {
       await run({ root, client, call, exists });
     } finally {
@@ -409,7 +433,10 @@ describe("Agent guidance and one-call stacks", () => {
 
   it("creates palette files safely", () =>
     session(async ({ root, call, exists }) => {
-      const colors = [{ name: "dark", hex: "#111111" }, { name: "red", hex: "#FF0000" }];
+      const colors = [
+        { name: "dark", hex: "#111111" },
+        { name: "red", hex: "#FF0000" },
+      ];
       const made = await call("create_palette", { path: "art/pal.json", colors });
       assert.ok(!made.isError, made.content[0].text);
       assert.match(made.content[0].text, /\[2\] #FF0000FF red/);
@@ -420,14 +447,20 @@ describe("Agent guidance and one-call stacks", () => {
       fail(await call("create_palette", { path: "art/pal.json", colors }), /already exists/);
       fail(await call("create_palette", { path: "a.pxdef.json", colors, overwrite: true }), /not \.pxdef\.json/);
       fail(await call("create_palette", { path: "../x.json", colors }), /outside the Pixgen root/);
-      fail(await call("create_palette", { path: "b.json", colors: [colors[0], { name: "dup", hex: "#111" }] }), /repeats colour/);
+      fail(
+        await call("create_palette", { path: "b.json", colors: [colors[0], { name: "dup", hex: "#111" }] }),
+        /repeats colour/
+      );
       assert.equal(await exists("b.json"), false);
     }));
 
   it("draws a stack in one call, with from and repeat", () =>
     session(async ({ root, call }) => {
       const args = {
-        dir: "hut", width: 4, height: 4, palette: PAL,
+        dir: "hut",
+        width: 4,
+        height: 4,
+        palette: PAL,
         slices: [
           { steps: [rect(1)] },
           { from: 0, steps: [{ op: "pixels", pixels: [[0, 0, 2]] }], repeat: 3 },
@@ -457,19 +490,35 @@ describe("Agent guidance and one-call stacks", () => {
   it("warns about thin details by name, until they are fixed", () =>
     session(async ({ call }) => {
       await call("create_palette", {
-        path: "pal.json", colors: [{ name: "paint", hex: "#FF0000" }, { name: "window", hex: "#00FF00" }],
+        path: "pal.json",
+        colors: [
+          { name: "paint", hex: "#FF0000" },
+          { name: "window", hex: "#00FF00" },
+        ],
       });
       const strip = (width) => ({ op: "rect", x: 1, y: 5, width, height: 5, color: 2 });
       const made = await call("create_stack", {
-        dir: "box", width: 16, height: 16, paletteProfile: "pal.json", slices: [{ steps: [{ op: "rect", x: 1, y: 0, width: 14, height: 16, color: 1 }, strip(1)], repeat: 3 }],
+        dir: "box",
+        width: 16,
+        height: 16,
+        paletteProfile: "pal.json",
+        slices: [{ steps: [{ op: "rect", x: 1, y: 0, width: 14, height: 16, color: 1 }, strip(1)], repeat: 3 }],
       });
-      const warning = /WARNING: 1 detail.*\n  - window \[2\] at x=1, y=5\.\.9 in slice_00: mostly disappears at .*°/;
+      const warning = /WARNING: 1 detail.*\n {2}- window \[2\] at x=1, y=5\.\.9 in slice_00: mostly disappears at .*°/;
       assert.match(made.content[1].text, warning);
       const paths = Array(3).fill("box/slice_00.pxdef.json");
       assert.match((await call("preview_stack", { paths })).content[1].text, warning);
 
       // Widened, but with pixels left out: the box looks 2px deep, so the reply names the gaps
-      const gaps = { op: "pixels", pixels: [[2, 5, 1], [2, 6, 1], [2, 8, 1], [2, 9, 1]] };
+      const gaps = {
+        op: "pixels",
+        pixels: [
+          [2, 5, 1],
+          [2, 6, 1],
+          [2, 8, 1],
+          [2, 9, 1],
+        ],
+      };
       await call("draw", { path: paths[0], steps: [strip(2), gaps] });
       assert.match(
         (await call("preview_stack", { paths })).content[1].text,
@@ -481,11 +530,18 @@ describe("Agent guidance and one-call stacks", () => {
 
   it("writes nothing when a stack can't be drawn", () =>
     session(async ({ root, call, exists }) => {
-      const make = (slices, more = {}) => call("create_stack", { dir: "bad", width: 4, height: 4, palette: PAL, slices, ...more });
+      const make = (slices, more = {}) =>
+        call("create_stack", { dir: "bad", width: 4, height: 4, palette: PAL, slices, ...more });
       fail(await make([{ steps: [rect(1)] }, { steps: [rect(1), rect(9)] }]), /Slice 1: Step 2 \(rect\)/);
       fail(await make([{ from: 0 }]), /earlier slice/);
       fail(await make([{ steps: [rect(1)] }, {}]), /Slice 1 needs steps/);
-      fail(await make([{ steps: [rect(1)], repeat: 150 }, { from: 0, repeat: 100 }]), /at most 200/);
+      fail(
+        await make([
+          { steps: [rect(1)], repeat: 150 },
+          { from: 0, repeat: 100 },
+        ]),
+        /at most 200/
+      );
       fail(await make([{ steps: [rect(1)] }], { dir: "../bad" }), /outside the Pixgen root/);
       assert.equal(await exists("bad"), false);
 

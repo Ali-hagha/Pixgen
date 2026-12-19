@@ -49,7 +49,7 @@ export function checkStackSlices(slices: CanvasState[]): void {
   if (slices.length > MAX_STACK_SLICES) {
     throw new Error(`A stack can have at most ${MAX_STACK_SLICES} slices, got ${slices.length}.`);
   }
-  const { width, height, name } = slices[0];
+  const { width, height, name } = slices[0]!;
   const odd = slices.find((s) => s.width !== width || s.height !== height);
   if (odd) {
     throw new Error(
@@ -93,7 +93,7 @@ function stackLayers(count: number, spacing: number, fillGaps: boolean): Array<{
 
 /** A frame big enough for every angle, and the point in it that the bottom slice turns around. */
 function stackGeometry(slices: CanvasState[], spacing: number, yScale: number) {
-  const { width: sw, height: sh } = slices[0];
+  const { width: sw, height: sh } = slices[0]!;
   const halfW = Math.ceil(Math.hypot(sw, sh) / 2);
   const halfH = Math.ceil((Math.hypot(sw, sh) * yScale) / 2);
   // Odd-sized slices turn around the middle of a pixel, even ones around a pixel corner
@@ -128,7 +128,7 @@ export function renderStackFrames(slices: CanvasState[], angles: number[], opts:
   if (!angles.every(Number.isFinite)) throw new Error("Angles must be finite numbers of degrees.");
   const background = resolveBackground(opts.background ?? DEFAULT_STACK_BACKGROUND);
 
-  const { width: sw, height: sh } = slices[0];
+  const { width: sw, height: sh } = slices[0]!;
   const { pivotX, pivotY, fullW, fullH } = stackGeometry(slices, spacing, yScale);
 
   const shadow: RGBA =
@@ -153,7 +153,7 @@ export function renderStackFrames(slices: CanvasState[], angles: number[], opts:
     const reachY = Math.ceil(((Math.abs(sin) * sw + Math.abs(cos) * sh) * yScale) / 2);
 
     const drawSlice = (z: number, centerY: number, solid?: RGBA) => {
-      const { pixels } = slices[z];
+      const { pixels } = slices[z]!;
       const y0 = Math.max(0, Math.floor(centerY - reachY));
       const y1 = Math.min(fullH - 1, Math.ceil(centerY + reachY));
       const x0 = Math.max(0, Math.floor(pivotX - reachX));
@@ -165,9 +165,9 @@ export function renderStackFrames(slices: CanvasState[], angles: number[], opts:
           const sx = Math.floor(dx * cos + dy * sin + sw / 2);
           const sy = Math.floor(-dx * sin + dy * cos + sh / 2);
           if (sx < 0 || sy < 0 || sx >= sw || sy >= sh) continue;
-          const idx = pixels[sy][sx];
+          const idx = pixels[sy]![sx]!;
           if (idx === 0) continue;
-          const c = solid ?? palettes[z][idx];
+          const c = solid ?? palettes[z]![idx]!;
           const o = (y * fullW + x) * 4;
           buf[o] = c.r;
           buf[o + 1] = c.g;
@@ -217,7 +217,7 @@ function paintFrame(
     for (let x = 0; x < stack.width * scale; x++) {
       const s = (Math.floor(y / scale) * stack.width + Math.floor(x / scale)) * 4;
       let c: RGBA | undefined;
-      if (frame[s + 3]) c = { r: frame[s], g: frame[s + 1], b: frame[s + 2], a: 255 };
+      if (frame[s + 3]) c = { r: frame[s]!, g: frame[s + 1]!, b: frame[s + 2]!, a: 255 };
       else if (background === "checker") c = (Math.floor(x / cell) + Math.floor(y / cell)) % 2 ? CHECK_A : CHECK_B;
       else c = background;
       if (!c) continue;
@@ -255,7 +255,9 @@ export function renderStackTurntable(
   const width = columns * cellW + (columns + 1) * gap;
   const height = rows * cellH + (rows + 1) * gap;
   if (width * height > MAX_SHEET_PIXELS) {
-    throw new Error(`The turntable would be ${width}x${height}, which is too large. Use a smaller scale or fewer angles.`);
+    throw new Error(
+      `The turntable would be ${width}x${height}, which is too large. Use a smaller scale or fewer angles.`
+    );
   }
 
   const png = new PNG({ width, height, colorType: 6 });
@@ -289,7 +291,9 @@ export function renderStackGif(
   const width = stack.width * scale;
   const height = stack.height * scale;
   if (width > MAX_GIF_SIDE || height > MAX_GIF_SIDE || width * height * count > MAX_GIF_PIXELS) {
-    throw new Error(`The GIF would be ${count} frames of ${width}x${height}, which is too large. Use a smaller scale or fewer frames.`);
+    throw new Error(
+      `The GIF would be ${count} frames of ${width}x${height}, which is too large. Use a smaller scale or fewer frames.`
+    );
   }
   const frames = stack.frames.map((frame) => {
     const rgba = new Uint8Array(width * height * 4);
@@ -335,14 +339,14 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
   const spacing = opts.layerSpacing ?? DEFAULT_LAYER_SPACING;
   const yScale = opts.yScale ?? DEFAULT_Y_SCALE;
   checkStackProjection(spacing, yScale);
-  const { width: sw, height: sh } = slices[0];
+  const { width: sw, height: sh } = slices[0]!;
 
   // Split each slice into connected areas of one colour, joining areas that continue into the next slice up
   const parent: number[] = [];
   const thin: boolean[] = [];
   const areas: Array<{ z: number; colorIndex: number; x0: number; y0: number; x1: number; y1: number }> = [];
   const find = (i: number): number => {
-    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
     return i;
   };
   const labels: Int32Array[] = [];
@@ -350,8 +354,8 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
     const { pixels, palette } = slice;
     const label = new Int32Array(sw * sh).fill(-1);
     for (let start = 0; start < label.length; start++) {
-      const color = pixels[Math.floor(start / sw)][start % sw];
-      if (color === 0 || label[start] >= 0) continue;
+      const color = pixels[Math.floor(start / sw)]![start % sw]!;
+      if (color === 0 || label[start]! >= 0) continue;
       const id = areas.length;
       const area = { z, colorIndex: color, x0: sw, y0: sh, x1: 0, y1: 0 };
       parent.push(id);
@@ -367,11 +371,16 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
         area.x1 = Math.max(area.x1, x);
         area.y0 = Math.min(area.y0, y);
         area.y1 = Math.max(area.y1, y);
-        const same = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < sw && ny < sh && pixels[ny][nx] === color;
+        const same = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < sw && ny < sh && pixels[ny]![nx]! === color;
         if (same(x + 1, y) && same(x, y + 1) && same(x + 1, y + 1)) thin[id] = false;
-        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        for (const [nx, ny] of [
+          [x + 1, y],
+          [x - 1, y],
+          [x, y + 1],
+          [x, y - 1],
+        ] as const) {
           const next = ny * sw + nx;
-          if (same(nx, ny) && label[next] < 0) {
+          if (same(nx, ny) && label[next]! < 0) {
             label[next] = id;
             todo.push(next);
           }
@@ -379,12 +388,14 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
       }
     }
     if (z > 0) {
-      const below = slices[z - 1];
+      const below = slices[z - 1]!;
+      const belowLabel = labels[z - 1]!;
       for (let i = 0; i < label.length; i++) {
-        const under = labels[z - 1][i];
-        if (label[i] < 0 || under < 0) continue;
-        if (palette[areas[label[i]].colorIndex] !== below.palette[areas[under].colorIndex]) continue;
-        parent[find(label[i])] = find(under);
+        const here = label[i]!;
+        const under = belowLabel[i]!;
+        if (here < 0 || under < 0) continue;
+        if (palette[areas[here]!.colorIndex] !== below.palette[areas[under]!.colorIndex]) continue;
+        parent[find(here)] = find(under);
       }
     }
     labels.push(label);
@@ -397,8 +408,16 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
     const d = details.get(root);
     if (!d) {
       details.set(root, {
-        firstSlice: a.z, lastSlice: a.z, colorIndex: a.colorIndex, hex: slices[a.z].palette[a.colorIndex],
-        x0: a.x0, y0: a.y0, x1: a.x1, y1: a.y1, angles: [], thin: thin[id],
+        firstSlice: a.z,
+        lastSlice: a.z,
+        colorIndex: a.colorIndex,
+        hex: slices[a.z]!.palette[a.colorIndex]!,
+        x0: a.x0,
+        y0: a.y0,
+        x1: a.x1,
+        y1: a.y1,
+        angles: [],
+        thin: thin[id]!,
       });
       return;
     }
@@ -407,7 +426,7 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
     d.y0 = Math.min(d.y0, a.y0);
     d.x1 = Math.max(d.x1, a.x1);
     d.y1 = Math.max(d.y1, a.y1);
-    d.thin &&= thin[id];
+    d.thin &&= thin[id]!;
   });
   if (![...details.values()].some((d) => d.thin)) return [];
   areas.forEach((a, id) => {
@@ -415,7 +434,7 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
     if (!d.thin || d.missing || Math.min(a.x1 - a.x0, a.y1 - a.y0) !== 1) return;
     d.missing = [];
     for (let y = a.y0; y <= a.y1; y++) {
-      for (let x = a.x0; x <= a.x1; x++) if (labels[a.z][y * sw + x] !== id) d.missing.push([x, y]);
+      for (let x = a.x0; x <= a.x1; x++) if (labels[a.z]![y * sw + x] !== id) d.missing.push([x, y]);
     }
   });
 
@@ -438,7 +457,7 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
     // Top layer first: whatever claims a sample is what you'd see there
     for (const { z, rise } of layers) {
       const centerY = pivotY - rise;
-      const label = labels[z];
+      const label = labels[z]!;
       const y0 = Math.max(0, Math.floor(centerY - reachY) * SUBSAMPLES);
       const y1 = Math.min(H, (Math.ceil(centerY + reachY) + 1) * SUBSAMPLES);
       const x0 = Math.max(0, Math.floor(pivotX - reachX) * SUBSAMPLES);
@@ -451,10 +470,10 @@ export function findThinDetails(slices: CanvasState[], opts: StackOptions = {}):
           const sx = Math.floor(dx * cos + dy * sin + sw / 2);
           const sy = Math.floor(-dx * sin + dy * cos + sh / 2);
           if (sx < 0 || sy < 0 || sx >= sw || sy >= sh) continue;
-          const id = label[sy * sw + sx];
+          const id = label[sy * sw + sx]!;
           if (id < 0) continue;
           taken[y * W + x] = 1;
-          const root = roots[id];
+          const root = roots[id]!;
           covered.set(root, (covered.get(root) ?? 0) + 1);
           // The middle sample of each pixel is the one the renderer uses
           if (x % SUBSAMPLES === middle && y % SUBSAMPLES === middle) drawn.set(root, (drawn.get(root) ?? 0) + 1);

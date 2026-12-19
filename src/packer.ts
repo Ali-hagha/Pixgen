@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { assertImageSize } from "./limits.js";
 import { parseHexColor } from "./palette.js";
 import type { CanvasState, RGBA } from "./types.js";
 
@@ -36,7 +37,7 @@ export interface PackedSheet {
 }
 
 function clamp(n: number, min: number, max: number): number {
-  return n < min ? min : n > max ? max : n;
+  return Math.min(Math.max(n, min), max);
 }
 
 function putPixel(png: PNG, x: number, y: number, c: RGBA): void {
@@ -59,7 +60,9 @@ export function packSprites(inputs: PackInput[], opts: PackOptions = {}): Packed
   const seenNames = new Set<string>();
   for (const item of inputs) {
     if (seenNames.has(item.name)) {
-      throw new Error(`Duplicate sprite name "${item.name}" across inputs; each frame in a sheet must have a unique name.`);
+      throw new Error(
+        `Duplicate sprite name "${item.name}" across inputs; each frame in a sheet must have a unique name.`
+      );
     }
     seenNames.add(item.name);
   }
@@ -155,6 +158,7 @@ export function packSprites(inputs: PackInput[], opts: PackOptions = {}): Packed
     height = curY + shelfH;
   }
 
+  assertImageSize(width, height, "spritesheet", "Use fewer sprites, more columns, or a smaller maxWidth.");
   const png = new PNG({ width, height, colorType: 6 });
   for (const frame of frames) {
     const rgbaPalette = frame.canvas.palette.map((hex) => parseHexColor(hex).rgba);
@@ -167,9 +171,9 @@ export function packSprites(inputs: PackInput[], opts: PackOptions = {}): Packed
       const sy = clamp(dy, 0, frame.h - 1);
       for (let dx = startX; dx <= endX; dx++) {
         const sx = clamp(dx, 0, frame.w - 1);
-        const ci = frame.canvas.pixels[sy][sx];
+        const ci = frame.canvas.pixels[sy]![sx]!;
         if (ci === 0) continue;
-        putPixel(png, frame.x + dx, frame.y + dy, rgbaPalette[ci]);
+        putPixel(png, frame.x + dx, frame.y + dy, rgbaPalette[ci]!);
       }
     }
   }

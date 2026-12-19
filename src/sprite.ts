@@ -1,27 +1,46 @@
+import {
+  checkDuration,
+  checkLayerName,
+  checkTags,
+  cloneDoc,
+  DEFAULT_FRAME_MS,
+  getDoc,
+  MAX_FRAMES,
+  MAX_LAYERS,
+  setDoc,
+} from "./doc.js";
 import { TRANSPARENT_HEX, validatePalette } from "./palette.js";
-import type { CanvasState, Slice9Insets } from "./types.js";
+import { parseTilesetInfo } from "./tileset.js";
+import type { AnimationTag, CanvasState, LayerInfo, Slice9Insets, SpriteDoc, TilesetInfo } from "./types.js";
 
 /** One character per palette index in sprite files and ASCII previews ('.' is transparent). */
-export const SYMBOLS =
-  ".123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+export const SYMBOLS = ".123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 export const MAX_COLORS = SYMBOLS.length;
 export const MAX_CANVAS_SIZE = 128;
 
 /**
  * A sprite on disk (`*.pxdef.json`). Rows are strings, one character per pixel, so a change to a sprite is a
- * readable line diff in git.
+ * readable line diff in git. Version 1 has one image in `rows`; version 2 (written only when a sprite has frames,
+ * layers or tags) has `frames` instead, each with `rows`, or with `cels` (one rows array per layer) when there are
+ * several layers.
  */
 export interface SpriteFile {
   format: "pxdef";
-  version: 1;
+  version: 1 | 2;
   name: string;
   width: number;
   height: number;
   paletteProfile?: string;
   slice9?: Slice9Insets;
   palette: string[];
-  rows: string[];
+  rows?: string[];
+  tileset?: TilesetInfo;
+  layers?: LayerInfo[];
+  frames?: Array<{ durationMs?: number; rows?: string[]; cels?: string[][] }>;
+  tags?: AnimationTag[];
 }
+
+export const LATEST_SPRITE_VERSION = 2;
 
 export function validateSlice9(slice9: unknown, width: number, height: number): Slice9Insets {
   if (!Array.isArray(slice9) || slice9.length !== 4) {
@@ -44,9 +63,7 @@ export function validateSlice9(slice9: unknown, width: number, height: number): 
 
 function assertSize(label: string, n: number): void {
   if (!Number.isInteger(n) || n < 1 || n > MAX_CANVAS_SIZE) {
-    throw new Error(
-      `Canvas ${label} must be an integer between 1 and ${MAX_CANVAS_SIZE}, got ${n}.`
-    );
+    throw new Error(`Canvas ${label} must be an integer between 1 and ${MAX_CANVAS_SIZE}, got ${n}.`);
   }
 }
 
@@ -66,9 +83,7 @@ export function newCanvas(
   assertSize("height", height);
   const validated = validatePalette(palette);
   if (validated.length > MAX_COLORS) {
-    throw new Error(
-      `A palette can have at most ${MAX_COLORS} entries (one symbol each), got ${validated.length}.`
-    );
+    throw new Error(`A palette can have at most ${MAX_COLORS} entries (one symbol each), got ${validated.length}.`);
   }
   const validSlice9 = slice9 ? validateSlice9(slice9, width, height) : undefined;
   return {
@@ -88,25 +103,44 @@ export function cloneCanvas(c: CanvasState): CanvasState {
     pixels: c.pixels.map((row) => [...row]),
     palette: [...c.palette],
     ...(c.slice9 ? { slice9: [...c.slice9] as Slice9Insets } : {}),
+    ...(c.doc ? { doc: cloneDoc(c.doc) } : {}),
+    ...(c.tileset ? { tileset: structuredClone(c.tileset) } : {}),
   };
 }
 
+const toRows = (grid: number[][]) => grid.map((row) => row.map((i) => SYMBOLS[i]).join(""));
+
 export function toSpriteFile(c: CanvasState): SpriteFile {
-  return {
-    format: "pxdef",
-    version: 1,
+  const head = {
+    format: "pxdef" as const,
+    version: (c.doc || c.tileset ? 2 : 1) as 1 | 2,
     name: c.name,
     width: c.width,
     height: c.height,
     ...(c.paletteProfile ? { paletteProfile: c.paletteProfile } : {}),
     ...(c.slice9 ? { slice9: [...c.slice9] as Slice9Insets } : {}),
     palette: c.palette,
-    rows: c.pixels.map((row) => row.map((i) => SYMBOLS[i]).join("")),
+  };
+  if (!c.doc && !c.tileset) return { ...head, rows: toRows(c.pixels) };
+  const { layers, frames, tags } = getDoc(c);
+  const layered = layers.length > 1;
+  return {
+    ...head,
+    ...(c.tileset ? { tileset: structuredClone(c.tileset) } : {}),
+    ...(c.doc ? { layers: layers.map((l) => ({ name: l.name, visible: l.visible })) } : {}),
+    frames: frames.map((f) =>
+      layered
+        ? { durationMs: f.durationMs, cels: f.cels.map(toRows) }
+        : { durationMs: f.durationMs, rows: toRows(f.cels[0]!) }
+    ),
+    ...(tags.length
+      ? { tags: tags.map((t) => ({ name: t.name, from: t.from, to: t.to, direction: t.direction })) }
+      : {}),
   };
 }
 
 export function serializeSprite(c: CanvasState): string {
-  return JSON.stringify(toSpriteFile(c), null, 2) + "\n";
+  return `${JSON.stringify(toSpriteFile(c), null, 2)}\n`;
 }
 
 /** Parses and validates a sprite file's text. Throws with a clear message on anything malformed. */
@@ -118,39 +152,93 @@ export function parseSprite(text: string, label = "sprite"): CanvasState {
     throw new Error(`${label} is not valid JSON: ${(err as Error).message}`);
   }
   const f = raw as Partial<SpriteFile>;
-  if (!f || f.format !== "pxdef" || f.version !== 1) {
-    throw new Error(`${label} is not a pxdef v1 sprite file.`);
+  if (f?.format !== "pxdef" || (f.version !== 1 && f.version !== 2)) {
+    const newer = f?.format === "pxdef" && typeof f.version === "number" && f.version > LATEST_SPRITE_VERSION;
+    throw new Error(
+      newer
+        ? `${label} is a pxdef version ${f.version} file; this Pixgen reads up to version ${LATEST_SPRITE_VERSION}. Update Pixgen.`
+        : `${label} is not a pxdef sprite file.`
+    );
   }
-  if (!Array.isArray(f.palette) || !Array.isArray(f.rows)) {
-    throw new Error(`${label} needs "palette" and "rows" arrays.`);
+  if (!Array.isArray(f.palette)) throw new Error(`${label} needs a "palette" array.`);
+  if (f.paletteProfile !== undefined && typeof f.paletteProfile !== "string") {
+    throw new Error(`${label}: "paletteProfile" must be a string.`);
   }
   const width = f.width ?? 0;
   const height = f.height ?? 0;
-  const canvas = newCanvas(
-    String(f.name ?? ""),
-    width,
-    height,
-    f.palette,
-    f.paletteProfile,
-    f.slice9
-  );
-  if (f.rows.length !== height) {
-    throw new Error(`${label}: expected ${height} rows, found ${f.rows.length}.`);
-  }
-  f.rows.forEach((row, y) => {
-    if (typeof row !== "string" || row.length !== width) {
-      throw new Error(`${label}: row ${y} must be a string of ${width} characters.`);
-    }
-    for (let x = 0; x < width; x++) {
-      const idx = SYMBOLS.indexOf(row[x]);
-      if (idx < 0 || idx >= canvas.palette.length) {
-        throw new Error(
-          `${label}: row ${y} column ${x} uses '${row[x]}', which isn't a colour in this sprite's palette.`
-        );
+  const canvas = newCanvas(String(f.name ?? ""), width, height, f.palette, f.paletteProfile, f.slice9);
+
+  const parseRows = (rows: unknown, where: string): number[][] => {
+    if (!Array.isArray(rows)) throw new Error(`${label}: ${where} needs a "rows" array.`);
+    if (rows.length !== height) throw new Error(`${label}: ${where} has ${rows.length} rows, expected ${height}.`);
+    return rows.map((row, y) => {
+      if (typeof row !== "string" || row.length !== width) {
+        throw new Error(`${label}: ${where} row ${y} must be a string of ${width} characters.`);
       }
-      canvas.pixels[y][x] = idx;
+      return Array.from({ length: width }, (_, x) => {
+        const idx = SYMBOLS.indexOf(row[x]!);
+        if (idx < 0 || idx >= canvas.palette.length) {
+          throw new Error(
+            `${label}: ${where} row ${y} column ${x} uses '${row[x]}', which isn't a colour in this sprite's palette.`
+          );
+        }
+        return idx;
+      });
+    });
+  };
+
+  if (f.version === 1) {
+    canvas.pixels = parseRows(f.rows, "the sprite");
+    return canvas;
+  }
+
+  if (!Array.isArray(f.frames) || f.frames.length < 1 || f.frames.length > MAX_FRAMES) {
+    throw new Error(`${label}: a version 2 sprite needs a "frames" array of 1..${MAX_FRAMES} frames.`);
+  }
+  const rawLayers = f.layers ?? [{ name: "Layer 1", visible: true }];
+  if (!Array.isArray(rawLayers) || rawLayers.length < 1 || rawLayers.length > MAX_LAYERS) {
+    throw new Error(`${label}: "layers" must list 1..${MAX_LAYERS} layers.`);
+  }
+  const layers: LayerInfo[] = [];
+  for (const [i, l] of rawLayers.entries()) {
+    if (typeof l?.name !== "string") throw new Error(`${label}: layer ${i} needs a name.`);
+    layers.push({ name: checkLayerName(l.name, layers), visible: l.visible !== false });
+  }
+  const doc: SpriteDoc = {
+    layers,
+    frames: f.frames.map((fr, i) => {
+      const durationMs = fr?.durationMs ?? DEFAULT_FRAME_MS;
+      try {
+        checkDuration(durationMs);
+      } catch (err) {
+        throw new Error(`${label}: frame ${i}: ${(err as Error).message}`);
+      }
+      if (layers.length === 1 && fr?.rows) return { durationMs, cels: [parseRows(fr.rows, `frame ${i}`)] };
+      if (!Array.isArray(fr?.cels) || fr.cels.length !== layers.length) {
+        throw new Error(`${label}: frame ${i} needs "cels" with one rows array per layer (${layers.length}).`);
+      }
+      return { durationMs, cels: fr.cels.map((rows, li) => parseRows(rows, `frame ${i} layer ${li}`)) };
+    }),
+    tags: (Array.isArray(f.tags) ? f.tags : []).map((t) => ({
+      name: String(t?.name ?? ""),
+      from: t?.from,
+      to: t?.to,
+      direction: t?.direction ?? "forward",
+    })),
+  };
+  try {
+    checkTags(doc);
+  } catch (err) {
+    throw new Error(`${label}: ${(err as Error).message}`);
+  }
+  setDoc(canvas, doc);
+  if (f.tileset !== undefined) {
+    try {
+      canvas.tileset = parseTilesetInfo(f.tileset, width, height);
+    } catch (err) {
+      throw new Error(`${label}: ${(err as Error).message}`);
     }
-  });
+  }
   return canvas;
 }
 
@@ -164,7 +252,7 @@ export function asciiPreview(c: CanvasState): string {
   }
   lines.push(indent + Array.from({ length: width }, (_, x) => x % 10).join(""));
   for (let y = 0; y < height; y++) {
-    lines.push(`${String(y).padStart(labelWidth, "0")}: ${pixels[y].map((i) => SYMBOLS[i]).join("")}`);
+    lines.push(`${String(y).padStart(labelWidth, "0")}: ${pixels[y]!.map((i) => SYMBOLS[i]).join("")}`);
   }
   lines.push("", "Palette:");
   palette.forEach((hex, i) => {

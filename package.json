@@ -1,7 +1,8 @@
 {
   "name": "pixgen",
   "version": "1.1.0",
-  "description": "AI-Agent Pixel Art Studio MCP Server for games and Defold",
+  "description": "MCP server for indexed pixel art: sprites, animations, tilesets, and Godot, Defold and Aseprite exports",
+  "mcpName": "io.github.Ali-hagha/pixgen",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -10,17 +11,35 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=20"
   },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-include=\"dist/**\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "format": "biome check --write",
+    "format:check": "biome format",
+    "check": "biome ci",
+    "docs": "npm run build && node tools/gen-docs.mjs",
+    "docs:check": "npm run build && node tools/gen-docs.mjs --check",
+    "bench": "npm run build && node bench/run.mjs",
     "example:police-car": "npm run build && node examples/police-car/build.mjs",
     "example:sports-car": "npm run build && node examples/sports-car/build.mjs",
+    "example:lighthouse": "npm run build && node examples/lighthouse/build.mjs",
+    "example:rpg-kit": "npm run build && node examples/rpg-kit/build.mjs",
+    "example:godot-demo": "npm run build && node examples/godot-demo/build.mjs",
+    "example:agent-loop": "npm run build && node examples/agent-loop/build.mjs",
+    "example:walk-cycle": "npm run build && node examples/walk-cycle/build.mjs",
+    "example:tileset": "npm run build && node examples/tileset/build.mjs",
+    "example:ui-kit": "npm run build && node examples/ui-kit/build.mjs",
+    "example:png-import": "npm run build && node examples/png-import/build.mjs",
     "prepublishOnly": "npm test"
   },
   "keywords": [
@@ -29,6 +48,11 @@
     "pixel-art",
     "sprites",
     "defold",
+    "godot",
+    "aseprite",
+    "tiled",
+    "tileset",
+    "animation",
     "gamedev",
     "ai"
   ],
@@ -48,6 +72,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.11",
     "@types/pngjs": "^6.0.5",
     "typescript": "^7.0.2"

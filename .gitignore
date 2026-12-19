@@ -7,3 +7,5 @@ dist/
 .idea/
 coverage/
 *.tgz
+bench/results/
+.pixgen/
