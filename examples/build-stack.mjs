@@ -32,19 +32,34 @@ export async function buildStack({ dir, name, size, slices, look, scale }) {
 
   try {
     await call("create_stack", {
-      dir: "slices", width: size, height: size, paletteProfile: "palette.json",
-      slices: slices.map((steps) => ({ steps })), ...look, overwrite: true,
+      dir: "slices",
+      width: size,
+      height: size,
+      paletteProfile: "palette.json",
+      slices: slices.map((steps) => ({ steps })),
+      ...look,
+      overwrite: true,
     });
     const paths = slices.map((_, z) => `slices/slice_${String(z).padStart(2, "0")}.pxdef.json`);
     console.log(
       await call("render_sheet", {
-        paths, columns: 5, scale: Math.max(1, Math.round(128 / size)), background: "#7F8B99", outPath: "slices.png",
+        paths,
+        columns: 5,
+        scale: Math.max(1, Math.round(128 / size)),
+        background: "#7F8B99",
+        outPath: "slices.png",
       })
     );
     console.log(
       await call("preview_stack", {
-        paths, ...look, scale, frames: 8,
-        outPath: "turntable.png", outGifPath: `${name}.gif`, gifFrames: 48, fps: 12.5,
+        paths,
+        ...look,
+        scale,
+        frames: 8,
+        outPath: "turntable.png",
+        outGifPath: `${name}.gif`,
+        gifFrames: 48,
+        fps: 12.5,
       })
     );
     console.log(await call("export_stack", { paths, ...look, outputDir: ".", name }));

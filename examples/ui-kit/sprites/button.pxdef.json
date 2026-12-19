@@ -1,0 +1,47 @@
+{
+  "format": "pxdef",
+  "version": 1,
+  "name": "button",
+  "width": 16,
+  "height": 12,
+  "paletteProfile": "preset:sweetie16",
+  "slice9": [
+    3,
+    3,
+    3,
+    4
+  ],
+  "palette": [
+    "#00000000",
+    "#1A1C2CFF",
+    "#5D275DFF",
+    "#B13E53FF",
+    "#EF7D57FF",
+    "#FFCD75FF",
+    "#A7F070FF",
+    "#38B764FF",
+    "#257179FF",
+    "#29366FFF",
+    "#3B5DC9FF",
+    "#41A6F6FF",
+    "#73EFF7FF",
+    "#F4F4F4FF",
+    "#94B0C2FF",
+    "#566C86FF",
+    "#333C57FF"
+  ],
+  "rows": [
+    ".11111111111111.",
+    "1BBBBBBBBBBBBBB1",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1BAAAAAAAAAAAA91",
+    "1999999999999991",
+    "1999999999999991",
+    ".11111111111111."
+  ]
+}

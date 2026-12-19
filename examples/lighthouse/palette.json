@@ -1,0 +1,22 @@
+{
+  "name": "lighthouse",
+  "colors": [
+    { "name": "outline", "hex": "#1B2230" },
+    { "name": "water_deep", "hex": "#2B6EA3" },
+    { "name": "water_mid", "hex": "#3FA1CC" },
+    { "name": "foam", "hex": "#DFF6FF" },
+    { "name": "rock_dark", "hex": "#545C69" },
+    { "name": "rock", "hex": "#76808F" },
+    { "name": "grass_dark", "hex": "#368049" },
+    { "name": "grass", "hex": "#58AD5E" },
+    { "name": "tower_white_sh", "hex": "#C8D0DB" },
+    { "name": "tower_white", "hex": "#F4F6F9" },
+    { "name": "tower_red_sh", "hex": "#A82B36" },
+    { "name": "tower_red", "hex": "#DF3F4A" },
+    { "name": "roof_hi", "hex": "#FF6A66" },
+    { "name": "door", "hex": "#6E432C" },
+    { "name": "glass_dark", "hex": "#273A54" },
+    { "name": "lamp", "hex": "#FFE266" },
+    { "name": "lamp_core", "hex": "#FFF9D6" }
+  ]
+}

@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="SpriteFrames" path="res://art/slime.tres" id="1_slime"]
+[ext_resource type="SpriteFrames" path="res://art/coin.tres" id="2_coin"]
+[ext_resource type="Texture2D" path="res://art/chest.tres" id="3_chest"]
+
+[node name="Main" type="Node2D"]
+
+[node name="Slime" type="AnimatedSprite2D" parent="."]
+position = Vector2(110, 100)
+scale = Vector2(3, 3)
+sprite_frames = ExtResource("1_slime")
+animation = &"hop"
+autoplay = "hop"
+
+[node name="Coin" type="AnimatedSprite2D" parent="."]
+position = Vector2(170, 100)
+scale = Vector2(3, 3)
+sprite_frames = ExtResource("2_coin")
+autoplay = "default"
+
+[node name="Chest" type="Sprite2D" parent="."]
+position = Vector2(220, 100)
+scale = Vector2(3, 3)
+texture = ExtResource("3_chest")

@@ -1,0 +1,22 @@
+; Engine configuration file.
+; Pixgen's Godot demo: open this folder in Godot 4 and press Play.
+
+config_version=5
+
+[application]
+
+config/name="Pixgen Godot demo"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3")
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/size/window_width_override=960
+window/size/window_height_override=540
+window/stretch/mode="viewport"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
