@@ -278,6 +278,9 @@ describe("Input limits", () => {
       await fs.writeFile(path.join(root, "pal.json"), "");
       await fs.truncate(path.join(root, "pal.json"), MAX_JSON_FILE_BYTES + 1);
       await assert.rejects(() => ws.loadPaletteProfile("pal.json"), /up to 1024 KB/);
+      await fs.writeFile(path.join(root, "pixgen.config.json"), "");
+      await fs.truncate(path.join(root, "pixgen.config.json"), MAX_JSON_FILE_BYTES + 1);
+      assert.throws(() => Workspace.discover(root), /up to 1024 KB/);
       await fs.writeFile(path.join(root, "deep.pxdef.json"), "[".repeat(100000) + "]".repeat(100000));
       await assert.rejects(() => ws.loadSprite("deep.pxdef.json"), /not a pxdef sprite|not valid JSON/);
 

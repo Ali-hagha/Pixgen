@@ -8,7 +8,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { PNG } from "pngjs";
 
 import { checkAgainstProfile, exportStack } from "../dist/exporter.js";
-import { encodeAnimatedGif, gifDelayCs } from "../dist/gif.js";
+import { encodeAnimatedGif, gifDelayCs, MAX_GIF_FRAMES } from "../dist/gif.js";
 import { newCanvas, serializeSprite } from "../dist/sprite.js";
 import { evenAngles, findThinDetails, renderStackFrames, renderStackGif, renderStackTurntable } from "../dist/stack.js";
 import { Workspace } from "../dist/workspace.js";
@@ -174,6 +174,7 @@ describe("GIF encoder", () => {
   it("rejects bad input with clear errors", () => {
     const f = solidFrame(2, 2, () => [0, 0, 0, 255]);
     assert.throws(() => encodeAnimatedGif([]), /at least one frame/);
+    assert.throws(() => encodeAnimatedGif(Array(MAX_GIF_FRAMES + 1).fill(f)), /at most 512 frames/);
     assert.throws(() => encodeAnimatedGif([f, solidFrame(3, 2, () => [0, 0, 0, 255])]), /frame 1 is 3x2/);
     assert.throws(() => encodeAnimatedGif([f], { fps: 0 }), /fps must be/);
     const many = solidFrame(257, 1, (i) => [i & 255, i >> 8, 0, 255]);

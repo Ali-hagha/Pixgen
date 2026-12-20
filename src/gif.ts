@@ -15,6 +15,7 @@ export interface GifOptions {
 }
 
 export const MAX_GIF_SIDE = 2048;
+export const MAX_GIF_FRAMES = 512;
 const MAX_LZW_CODES = 4096;
 const TRANSPARENT = -1;
 
@@ -112,6 +113,9 @@ function writeLzw(out: ByteWriter, indices: Uint8Array, minCodeSize: number): vo
  */
 export function encodeAnimatedGif(frames: GifFrame[], opts: GifOptions = {}): Buffer {
   if (frames.length === 0) throw new Error("A GIF needs at least one frame.");
+  if (frames.length > MAX_GIF_FRAMES) {
+    throw new Error(`A GIF can have at most ${MAX_GIF_FRAMES} frames, got ${frames.length}.`);
+  }
   const { width, height } = frames[0]!;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new Error(`GIF frames need a positive whole size, got ${width}x${height}.`);

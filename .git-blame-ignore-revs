@@ -2,4 +2,6 @@
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 # GitHub's blame view reads this file automatically.
 #
-# Add the hash of the Biome formatting commit below once it is committed.
+# Note: initial Biome formatting landed inside commit b78e60f alongside feature
+# and refactor work, so it is intentionally not listed here. Add future
+# format-only commits below.
