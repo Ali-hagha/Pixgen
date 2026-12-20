@@ -50,6 +50,6 @@ Use the same `layerSpacing` and `yScale` in your game as in the previews; `expor
 
 - [Police car](../examples/police-car): 10 slices at 32x32.
 - [Sports car](../examples/sports-car): 13 slices at 64x64.
-- [Lighthouse](../examples/lighthouse): 20 slices at 32x32.
+- [Lighthouse](../examples/lighthouse): 57 slices at 64x64.
 
 Each has a `build.mjs` that makes it through the same MCP tools an agent uses.

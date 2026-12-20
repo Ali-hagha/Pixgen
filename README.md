@@ -12,7 +12,7 @@ An MCP server for authoring indexed pixel art and exporting production-ready spr
 <p align="center">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/police-car/police_car.gif" alt="A pixel-art police car turning in a full circle" width="230">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="230">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/lighthouse/lighthouse.gif" alt="A red-and-white pixel-art lighthouse on a rocky island turning in a full circle" width="230">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/lighthouse/lighthouse.gif" alt="A red-and-white pixel-art lighthouse on a rocky outcrop with a glowing rotating beacon" width="230">
   <br>
   <em>Flat 2D slice layers stacked into turning sprites — see the <a href="examples/police-car">police car</a>, <a href="examples/sports-car">sports car</a>, and <a href="examples/lighthouse">lighthouse</a>.</em>
 </p>
@@ -89,7 +89,7 @@ Add Pixgen to your MCP configuration (`claude_desktop_config.json`, `.cursor/mcp
 Once connected, paste a prompt like:
 
 - *"Create a 16x16 pixel-art health potion using the `sweetie16` palette, preview and lint it, then export red, blue, and green variants to `out/`."*
-- *"Build a 32x32 coastal lighthouse sprite stack with a glowing beacon, check it with `preview_stack`, and save a looping GIF."*
+- *"Build a 64x64 coastal lighthouse sprite stack with a glowing rotating beacon, check it with `preview_stack`, and save a looping GIF."*
 
 ## Workspace Root, Sandboxing & CLI Flags
 
@@ -289,7 +289,7 @@ Every example is built entirely through Pixgen's MCP tools:
 - **[RPG kit](examples/rpg-kit)** — 12 flat 16x16 icons (with colour-swapped potion variants), a 9-slice UI panel, contact sheet, and Aseprite-format spritesheet (`npm run example:rpg-kit`).
 - **[Police car](examples/police-car)** — 10-slice sprite stack at 32x32 (`npm run example:police-car`).
 - **[Sports car](examples/sports-car)** — 13-slice sprite stack at 64x64 with curved bodywork and rear wing (`npm run example:sports-car`).
-- **[Lighthouse](examples/lighthouse)** — 20-slice coastal sprite stack at 32x32 with a glowing beacon and zero thin-detail warnings (`npm run example:lighthouse`).
+- **[Lighthouse](examples/lighthouse)** — 57-slice coastal sprite stack at 64x64 with a rocky outcrop, staggered arched windows, rotating beacon beam, and zero thin-detail warnings (`npm run example:lighthouse`).
 - **[Walk cycle](examples/walk-cycle)** — a 4-frame walking character on two layers, tagged and exported as an Aseprite-format sheet and an `.aseprite` file (`npm run example:walk-cycle`).
 - **[Tileset](examples/tileset)** — five drawn pieces turned into a 47-tile autotiling island set, with a random map preview and Tiled, Godot and Defold exports (`npm run example:tileset`).
 - **[UI kit](examples/ui-kit)** — 9-slice buttons (normal, hover, pressed), panel, checkbox and slider, plus a mock options screen (`npm run example:ui-kit`).
