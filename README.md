@@ -25,11 +25,11 @@ An MCP server for authoring indexed pixel art and exporting production-ready spr
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A pixel-art character walking" width="128">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of autotiled grass islands in water" width="320">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A 32x32 pixel-art adventurer walking across 8 frames" width="160">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of detailed 32x32 autotiled coastal grass islands in water" width="320">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/ui-kit/options_screen.png" alt="A pixel-art options screen with checkboxes, a slider and buttons" width="288">
   <br>
-  <em>A <a href="examples/walk-cycle">walk cycle</a> on two layers, an <a href="examples/tileset">autotiling tileset</a>, and a <a href="examples/ui-kit">9-slice UI kit</a>.</em>
+  <em>An 8-frame <a href="examples/walk-cycle">walk cycle</a> on three layers, a 32x32 <a href="examples/tileset">autotiling tileset</a>, and a <a href="examples/ui-kit">9-slice UI kit</a>.</em>
 </p>
 
 <p align="center">
@@ -290,8 +290,8 @@ Every example is built entirely through Pixgen's MCP tools:
 - **[Police car](examples/police-car)** — 10-slice sprite stack at 32x32 (`npm run example:police-car`).
 - **[Sports car](examples/sports-car)** — 13-slice sprite stack at 64x64 with curved bodywork and rear wing (`npm run example:sports-car`).
 - **[Lighthouse](examples/lighthouse)** — 57-slice coastal sprite stack at 64x64 with a rocky outcrop, staggered arched windows, rotating beacon beam, and zero thin-detail warnings (`npm run example:lighthouse`).
-- **[Walk cycle](examples/walk-cycle)** — a 4-frame walking character on two layers, tagged and exported as an Aseprite-format sheet and an `.aseprite` file (`npm run example:walk-cycle`).
-- **[Tileset](examples/tileset)** — five drawn pieces turned into a 47-tile autotiling island set, with a random map preview and Tiled, Godot and Defold exports (`npm run example:tileset`).
+- **[Walk cycle](examples/walk-cycle)** — an 8-frame, 32x32 walking adventurer on three layers (`shadow`, `legs`, `body`), tagged and exported as an Aseprite-format sheet and an `.aseprite` file (`npm run example:walk-cycle`).
+- **[Tileset](examples/tileset)** — five 32x32 pieces turned into a 16-tile coastal island `edge16` autotile set (128x128), with a random map preview and Tiled, Godot and Defold exports (`npm run example:tileset`).
 - **[UI kit](examples/ui-kit)** — 9-slice buttons (normal, hover, pressed), panel, checkbox and slider, plus a mock options screen (`npm run example:ui-kit`).
 - **[PNG import](examples/png-import)** — a messy PNG snapped to a palette and cleaned up (`npm run example:png-import`).
 - **[Agent loop](examples/agent-loop)** — the draw, preview, fix, export loop as a GIF, built from real tool output (`npm run example:agent-loop`).

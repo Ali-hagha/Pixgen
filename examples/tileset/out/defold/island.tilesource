@@ -1,7 +1,7 @@
 # Written by pixgen export_tileset
 image: "/out/defold/island.png"
-tile_width: 16
-tile_height: 16
+tile_width: 32
+tile_height: 32
 tile_margin: 0
 tile_spacing: 0
 collision: ""
