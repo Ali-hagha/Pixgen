@@ -5,6 +5,30 @@ and Pixgen uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-20
+
+### Added
+
+- Standard MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`) on all 42
+  tools.
+- `list_sprites` and `delete_sprite` tools for discovering and safely removing `.pxdef.json` files inside the
+  workspace root (with undo history cleanup on delete).
+- Domain tool presets for `--tools` / `PIXGEN_TOOLS`: `animation` (15 tools), `tileset` (13), `godot` (20), and
+  `defold` (21), alongside `core` (12) and `full` (42).
+- `MAX_GIF_FRAMES = 512` limit in the animated GIF encoder to bound memory/work.
+- Additional test coverage for tool annotations, parameter descriptions, domain presets, `list_sprites`/`delete_sprite`,
+  GIF frame limits, and `pixgen.config.json` size limits.
+
+### Changed
+
+- Upgraded descriptions and complete parameter descriptions (including nested schema fields) on all 22 C-tier and
+  B-tier tools for clearer side-effect, overwrite, error, return-shape, and sibling disambiguation guidance.
+- Highlighted `--tools core` in README client setup snippets and documented all tool profiles in `README.md` and
+  `server.json`.
+- Updated the MCP Registry title in `server.json` to `Pixgen — Pixel Art & Sprites` and refreshed `lhm.plugin.json`.
+- Hardened the release workflow (`release.yml`) to skip publishing already-present MCP Registry versions and pin
+  `mcp-publisher` `v1.8.41`.
+
 ## [2.0.0] - 2026-12-19
 
 ### Breaking
@@ -122,7 +146,8 @@ First public release.
 - CLI with `--root`, `--strict-root`, `--version` and `--help`, plus `PIXGEN_ROOT`, `PIXGEN_STRICT_ROOT` and
   `pixgen.config.json`.
 
-[Unreleased]: https://github.com/Ali-hagha/Pixgen/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Ali-hagha/Pixgen/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Ali-hagha/Pixgen/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ali-hagha/Pixgen/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/Ali-hagha/Pixgen/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ali-hagha/Pixgen/releases/tag/v1.0.0

@@ -1,0 +1,3315 @@
+{
+  "author": "Ali Haghayegh",
+  "description": "MCP server for indexed pixel art: sprites, animations, tilesets, and Godot, Defold and Aseprite exports",
+  "homepage": "https://github.com/Ali-hagha/Pixgen#readme",
+  "identifier": "ali-hagha-pixgen",
+  "name": "Pixgen — Pixel Art & Sprites",
+  "prompts": [
+    {
+      "name": "create-pixel-sprite",
+      "title": "Create Pixel Sprite",
+      "description": "Step-by-step workflow for crafting a clean, readable pixel-art sprite in Pixgen.",
+      "arguments": [
+        {
+          "name": "subject",
+          "description": "What the sprite represents (e.g. 'iron sword', 'slime enemy')",
+          "required": false
+        },
+        {
+          "name": "size",
+          "description": "Target canvas size (e.g. '16x16', '24x24')",
+          "required": false
+        },
+        {
+          "name": "palettePreset",
+          "description": "Starter palette preset key or profile path",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "create-ui-panel",
+      "title": "Create 9-Slice UI Panel",
+      "description": "Workflow for building a 9-slice UI button or panel plus interactive state variants.",
+      "arguments": [
+        {
+          "name": "subject",
+          "description": "UI element name (e.g. 'primary button', 'dialog panel')",
+          "required": false
+        },
+        {
+          "name": "size",
+          "description": "Base canvas size before 9-slice stretching (e.g. '24x24')",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "create-animation-frames",
+      "title": "Create Animation Frames",
+      "description": "Workflow for a multi-frame sprite animation in one file: frames, timing, tags, preview and export to sheets, Defold or Godot.",
+      "arguments": [
+        {
+          "name": "subject",
+          "description": "Animation name/subject (e.g. 'player_walk', 'coin_spin')",
+          "required": false
+        },
+        {
+          "name": "frames",
+          "description": "Number of frames (e.g. '4')",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "create-sprite-stack",
+      "title": "Create Sprite Stack",
+      "description": "Workflow for building a 3D-looking object from stacked flat slices, then previewing it turning.",
+      "arguments": [
+        {
+          "name": "subject",
+          "description": "The object to build (e.g. 'police car', 'wooden crate')",
+          "required": false
+        },
+        {
+          "name": "size",
+          "description": "Slice canvas size (e.g. '32x32')",
+          "required": false
+        },
+        {
+          "name": "slices",
+          "description": "Approximate number of slices (e.g. '10')",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "palette-default",
+      "title": "Pixgen Default (8-color) palette",
+      "uri": "pixgen://palette/default",
+      "description": "Built-in palette (7 colours). Use it with palettePreset: \"default\".",
+      "mimeType": "application/json"
+    },
+    {
+      "name": "palette-pico8",
+      "title": "PICO-8 (16-color) palette",
+      "uri": "pixgen://palette/pico8",
+      "description": "Built-in palette (16 colours). Use it with palettePreset: \"pico8\".",
+      "mimeType": "application/json"
+    },
+    {
+      "name": "palette-sweetie16",
+      "title": "Sweetie 16 palette",
+      "uri": "pixgen://palette/sweetie16",
+      "description": "Built-in palette (16 colours). Use it with palettePreset: \"sweetie16\".",
+      "mimeType": "application/json"
+    },
+    {
+      "name": "palette-gameboy",
+      "title": "Game Boy DMG (4-shade) palette",
+      "uri": "pixgen://palette/gameboy",
+      "description": "Built-in palette (4 colours). Use it with palettePreset: \"gameboy\".",
+      "mimeType": "application/json"
+    },
+    {
+      "name": "palette-1bit",
+      "title": "1-Bit Monochrome palette",
+      "uri": "pixgen://palette/1bit",
+      "description": "Built-in palette (2 colours). Use it with palettePreset: \"1bit\".",
+      "mimeType": "application/json"
+    },
+    {
+      "name": "sprite",
+      "title": "Sprites",
+      "uriTemplate": "pixgen://sprite/{+path}",
+      "description": "Sprite files under the Pixgen root, each with a PNG preview.",
+      "mimeType": "application/json"
+    }
+  ],
+  "tags": [
+    "mcp",
+    "model-context-protocol",
+    "pixel-art",
+    "sprites",
+    "defold",
+    "godot",
+    "aseprite",
+    "tiled",
+    "tileset",
+    "animation",
+    "gamedev",
+    "ai"
+  ],
+  "tools": [
+    {
+      "name": "create_sprite",
+      "description": "Create a sprite file (default 16x16, max 128x128). Colours from palettePreset, paletteProfile (a palette file) or palette (hex list, index 0 = #00000000). Won't replace a file unless overwrite.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "width": {
+            "default": 16,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "height": {
+            "default": 16,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "name": {
+            "description": "Sprite name (default: the file name)",
+            "type": "string"
+          },
+          "paletteProfile": {
+            "description": "Palette file path, e.g. art/palette.json",
+            "type": "string"
+          },
+          "palettePreset": {
+            "description": "Built-in starter palette key, e.g. pico8, sweetie16, gameboy, 1bit, default",
+            "type": "string"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slice9": {
+            "type": "array",
+            "items": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              }
+            ],
+            "additionalItems": false,
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "9-slice insets [left, top, right, bottom]"
+          },
+          "overwrite": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_palette",
+      "description": "Replace a sprite's palette in every frame and layer. match \"index\" (default) keeps pixel indices (ones past the end become transparent); \"nearest\" moves each pixel to the closest new colour. map forces chosen indices, e.g. {\"3\": 5}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "paletteProfile": {
+            "type": "string"
+          },
+          "palettePreset": {
+            "type": "string"
+          },
+          "colors": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "match": {
+            "default": "index",
+            "type": "string",
+            "enum": [
+              "index",
+              "nearest"
+            ]
+          },
+          "map": {
+            "description": "Old index -> new index, applied before match",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "generate_ramp",
+      "description": "Make a shading ramp from one colour, dark to light, with hue shifting (shadows lean blue, highlights lean yellow). Read-only unless addTo is set, which appends missing entries to that palette file (never overwrites existing colours) and errors above max palette size. Returns the hex ramp; for creating a full palette file, use create_palette.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Base colour, e.g. #3A9D5D; it is kept as the middle shade"
+          },
+          "count": {
+            "default": 5,
+            "description": "Number of shades in the ramp",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 16
+          },
+          "hueShift": {
+            "default": 20,
+            "description": "Degrees of hue turn at the ends",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "name": {
+            "description": "Colour name prefix (default \"ramp\"): ramp_1 is the darkest",
+            "type": "string",
+            "minLength": 1
+          },
+          "addTo": {
+            "description": "Palette file (.json) to append the ramp to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "import_palette",
+      "description": "Create a palette JSON file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase, Aseprite file, or pasted hex colours (text). Drops duplicate colours and rejects existing files unless overwrite is true; pass either file or text (both or neither errors). Returns numbered palette entries; unlike create_palette, this parses external files or raw hex lists.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "(?<!\\.pxdef)\\.json$",
+            "description": "Palette file to write, e.g. art/palette.json"
+          },
+          "file": {
+            "description": "Palette file to read",
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "description": "Hex colours instead of a file, e.g. \"#1a1c2c #5d275d ...\"",
+            "type": "string"
+          },
+          "name": {
+            "description": "Palette name (default: file name)",
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace existing palette file",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_palettes",
+      "description": "List the built-in palettes (default, pico8, sweetie16, gameboy, 1bit) with each colour's index and name. Read-only lookup taking no arguments; use load_palette_profile to inspect one preset or file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_palette",
+      "description": "Create a palette file of named colours for sprites to share via paletteProfile; returns each colour's index. Index 0 (transparent) is added for you.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "(?<!\\.pxdef)\\.json$",
+            "description": "Palette file, e.g. art/palette.json"
+          },
+          "name": {
+            "description": "Palette name (default: the file name)",
+            "type": "string",
+            "minLength": 1
+          },
+          "colors": {
+            "minItems": 1,
+            "maxItems": 61,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "hex": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "hex"
+              ]
+            },
+            "description": "Opaque, unique colours, e.g. [{\"name\": \"outline\", \"hex\": \"#1A1C2C\"}]"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Sprites keep the colours they were made with: run set_palette on them after changing a palette",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "colors"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "load_palette_profile",
+      "description": "Read a palette file or built-in preset and return its numbered colour entries. Read-only lookup returning [index] hex name lines (index 0 = transparent). Pass exactly one of path or palettePreset (both or neither errors). Use list_palettes to browse presets, set_palette to apply a palette to a sprite, or preview to render pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Palette JSON file relative to root; mutually exclusive with palettePreset",
+            "type": "string",
+            "minLength": 1
+          },
+          "palettePreset": {
+            "description": "Built-in preset key from list_palettes; mutually exclusive with path",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_slice9",
+      "description": "Set or clear 9-slice insets [left, top, right, bottom] in place across all frames and layers for UI panels and buttons. Reversible with undo; errors if insets exceed the sprite dimensions. Returns the updated insets or clear confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "slice9": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4096
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4096
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4096
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4096
+                  }
+                ],
+                "additionalItems": false,
+                "minItems": 4,
+                "maxItems": 4,
+                "description": "9-slice insets [left, top, right, bottom]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Insets [left, top, right, bottom], or null to clear"
+          }
+        },
+        "required": [
+          "path",
+          "slice9"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_pixels",
+      "description": "Set single pixels [[x, y, color], ...]; each must be on the canvas. For anything bigger, use draw.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "pixels": {
+            "minItems": 1,
+            "maxItems": 16384,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ],
+              "additionalItems": false,
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "layer": {
+            "description": "Layer index; required when there are several",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path",
+          "pixels"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "fill_rect",
+      "description": "Fill a single rectangle in place; pixels outside the canvas are trimmed. Reversible with undo; errors on out-of-palette colour index and returns filled pixel count. Use draw for multi-step shapes, masks, or outlines.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "x": {
+            "type": "integer",
+            "description": "Left edge X coordinate"
+          },
+          "y": {
+            "type": "integer",
+            "description": "Top edge Y coordinate"
+          },
+          "width": {
+            "type": "integer",
+            "description": "Rectangle width in pixels"
+          },
+          "height": {
+            "type": "integer",
+            "description": "Rectangle height in pixels"
+          },
+          "colorIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Palette index (0 = transparent)"
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "layer": {
+            "description": "Layer index; required when there are several",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path",
+          "x",
+          "y",
+          "width",
+          "height",
+          "colorIndex"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "draw",
+      "description": "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent). Shapes may extend past the canvas and are trimmed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "steps": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "pixels"
+                    },
+                    "pixels": {
+                      "minItems": 1,
+                      "maxItems": 16384,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "integer"
+                          }
+                        ],
+                        "additionalItems": false,
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "description": "[[x, y, color], ...]"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "pixels"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "rect"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "filled": {
+                      "description": "false = 1px border",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "rounded_rect"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "radius": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "filled": {
+                      "description": "false = 1px border",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "radius",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "line"
+                    },
+                    "x1": {
+                      "type": "integer"
+                    },
+                    "y1": {
+                      "type": "integer"
+                    },
+                    "x2": {
+                      "type": "integer"
+                    },
+                    "y2": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x1",
+                    "y1",
+                    "x2",
+                    "y2",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "ellipse"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "filled": {
+                      "description": "false = 1px outline",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "fill"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "dither"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "colorA": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "colorB": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "enum": [
+                        "checker",
+                        "bayer25",
+                        "bayer75"
+                      ]
+                    },
+                    "onlyNonZero": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "colorA",
+                    "colorB"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "shift"
+                    },
+                    "dx": {
+                      "type": "integer"
+                    },
+                    "dy": {
+                      "type": "integer"
+                    },
+                    "wrap": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "dx",
+                    "dy"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "blit"
+                    },
+                    "src": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Sprite to stamp"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "sx": {
+                      "type": "integer"
+                    },
+                    "sy": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "skipZero": {
+                      "type": "boolean"
+                    },
+                    "mapColors": {
+                      "description": "nearest: map to the closest colours in this palette",
+                      "type": "string",
+                      "enum": [
+                        "index",
+                        "nearest"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "src"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "mirror_x"
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "mirror_y"
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "top",
+                        "bottom"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "outline"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "description": "Include diagonals",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "sel_outline"
+                    },
+                    "map": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "description": "Neighbour colour -> outline colour"
+                    },
+                    "fallbackColor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "map",
+                    "fallbackColor"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "bevel"
+                    },
+                    "highlight": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "shadow": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "onlyIndex": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "highlight",
+                    "shadow"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "drop_shadow"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "dx": {
+                      "type": "integer"
+                    },
+                    "dy": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "panel"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "fill": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outline": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "highlight": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "shadow": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "bottom": {
+                      "description": "Bottom shadow thickness (default 1; 0 = pressed)",
+                      "type": "integer"
+                    },
+                    "cut": {
+                      "description": "Corner cut (default 1)",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "fill",
+                    "outline",
+                    "highlight",
+                    "shadow"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "pixmap"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "rows": {
+                      "minItems": 1,
+                      "maxItems": 512,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "description": "One char per pixel; '.' or ' ' skips"
+                    },
+                    "key": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "description": "Char -> colour"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "rows",
+                    "key"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "A-Z, 0-9 and .,!?:-+/'()=%<>*_; \"\\n\" for a new line"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "font": {
+                      "description": "Letter size (default 3x5)",
+                      "type": "string",
+                      "enum": [
+                        "3x5",
+                        "5x7"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "text",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "gradient"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "colors": {
+                      "minItems": 2,
+                      "maxItems": 16,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "description": "Start to end (centre outwards when radial)"
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "down",
+                        "up",
+                        "right",
+                        "left",
+                        "radial"
+                      ]
+                    },
+                    "dither": {
+                      "description": "Blend bands with ordered dithering (default true)",
+                      "type": "boolean"
+                    },
+                    "onlyNonZero": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "colors"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "replace"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "clear"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "layer": {
+            "description": "Layer index; required when there are several",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "tile": {
+            "description": "Tilesets: draw inside this tile, with (0, 0) at its top-left",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "mask": {
+            "description": "Only change pixels inside the rect and/or of these colours",
+            "type": "object",
+            "properties": {
+              "rect": {
+                "description": "[x, y, width, height]",
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "additionalItems": false,
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "colors": {
+                "description": "Only pixels that had these colours",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "path",
+          "steps"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "transform_sprite",
+      "description": "Flip (h or v), rotate clockwise (90, 180, 270) or scale up (2x, 3x...) the whole sprite: every frame and layer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "flip": {
+            "type": "string",
+            "enum": [
+              "h",
+              "v"
+            ]
+          },
+          "rotate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 90
+              },
+              {
+                "type": "number",
+                "const": 180
+              },
+              {
+                "type": "number",
+                "const": 270
+              }
+            ]
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 128
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "resize_sprite",
+      "description": "Resize a sprite canvas (1..128 per side) in place without resampling, aligning existing pixels by anchor. Applies to all frames and layers (reversible with undo). Shrinking clips out-of-bounds pixels and reports the clipped count. Unlike crop_sprite, this sets an explicit target size.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128,
+            "description": "New canvas width in pixels"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128,
+            "description": "New canvas height in pixels"
+          },
+          "anchor": {
+            "default": "top-left",
+            "description": "Where existing pixels stay aligned when growing/shrinking",
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top",
+              "top-right",
+              "left",
+              "center",
+              "right",
+              "bottom-left",
+              "bottom",
+              "bottom-right"
+            ]
+          },
+          "clearSlice9IfInvalid": {
+            "default": false,
+            "description": "Clear slice9 if shrinking invalidates insets instead of erroring",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "width",
+          "height"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "crop_sprite",
+      "description": "Trim transparent borders in place around the combined content bounds of all frames and layers. Reversible with undo and adjusts slice9 insets; keeps optional padding. Errors if every pixel is transparent or if cropped size plus padding exceeds 128x128. Unlike resize_sprite, bounds are derived from artwork.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "padding": {
+            "default": 0,
+            "description": "Extra transparent border in pixels kept on every side",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "clone_sprite",
+      "description": "Copy a sprite file (all frames, layers, tags, and slice9) to a new path, e.g. for animation frames or variants. Refuses to overwrite dest unless overwrite is true. Returns source, destination, and name; use export_variants for colour-swapped copies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Source sprite file to copy"
+          },
+          "dest": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Destination sprite file path"
+          },
+          "name": {
+            "description": "Optional new sprite name (default: destination filename)",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace dest if it exists",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "src",
+          "dest"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_sprites",
+      "description": "List .pxdef.json sprite files under the workspace root (or a subdirectory). Read-only; skips hidden folders, node_modules, dist, build, and coverage, and returns root-relative paths ready for other tools. Errors if dir does not exist or is not a directory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "description": "Subdirectory relative to root to search (default: workspace root)",
+            "type": "string"
+          },
+          "limit": {
+            "default": 100,
+            "description": "Maximum sprite paths to return",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "delete_sprite",
+      "description": "Delete a .pxdef.json sprite file inside the workspace root and clear its undo history. Cannot be undone; refuses non-.pxdef.json paths, directories, paths outside the root, and missing files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "undo",
+      "description": "Restore the previous version of a sprite (up to 20 steps; kept in .pixgen/history/ so it survives restarts).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "redo",
+      "description": "Put back what undo took away (until the sprite is changed again).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_ascii_preview",
+      "description": "Return a read-only ASCII text view of one sprite frame with coordinate rulers and palette legend. Errors if the file or frame does not exist. Use preview for a zoomed PNG image.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview",
+      "description": "Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "scale": {
+            "default": 8,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "grid": {
+            "default": true,
+            "type": "boolean"
+          },
+          "background": {
+            "description": "Hex colour behind transparent pixels (default \"checker\")",
+            "type": "string"
+          },
+          "grayscale": {
+            "default": false,
+            "type": "boolean"
+          },
+          "showSlice9": {
+            "default": true,
+            "type": "boolean"
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "render_sheet",
+      "description": "Render multiple sprites side by side in one image for batch review, optionally saving the PNG to outPath. Always returns an inline PNG image plus a summary of rendered sprites; when outPath is set, writes/overwrites that file. Unlike preview (single sprite) or export_spritesheet (1x asset + JSON), this is for visual inspection.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Sprite files to render side by side"
+          },
+          "outPath": {
+            "description": "Optional PNG output path; overwrites existing file",
+            "type": "string"
+          },
+          "scale": {
+            "default": 4,
+            "description": "Integer zoom factor",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "columns": {
+            "description": "Sprites per row (default: auto grid)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "background": {
+            "description": "Tile colour behind each sprite (default \"#33383f\")",
+            "type": "string"
+          },
+          "grayscale": {
+            "default": false,
+            "description": "Render in grayscale to check value contrast",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "lint_sprite",
+      "description": "Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "frame": {
+            "description": "Frame to check (default: every frame)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "edit_frames",
+      "description": "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on a frame with draw's frame.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "duplicate",
+              "delete",
+              "move",
+              "timing",
+              "tag",
+              "untag"
+            ]
+          },
+          "frame": {
+            "description": "Frame to act on; add/duplicate insert after it (default: the last)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "to": {
+            "description": "move: new index",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "count": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "durationMs": {
+            "description": "Milliseconds the frame is shown",
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 60000
+          },
+          "tag": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4096
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "forward",
+                  "reverse",
+                  "pingpong"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "action"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "edit_layers",
+      "description": "Manage sprite layers in place: add, delete, rename, show, hide, move, or merge (onto the layer below, or flatten all visible when layer is omitted). Reversible with undo; errors on invalid layer index, duplicate name, or deleting the sole layer. Exports flatten visible layers; returns the updated layer summary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "delete",
+              "rename",
+              "show",
+              "hide",
+              "move",
+              "merge"
+            ],
+            "description": "Layer operation"
+          },
+          "layer": {
+            "description": "Target layer index (0 = bottom)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "name": {
+            "description": "Layer name (for add or rename)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "to": {
+            "description": "move: new index (0 = bottom)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path",
+          "action"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview_animation",
+      "description": "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG plus frame summary; when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "tag": {
+            "description": "Animation tag name to preview",
+            "type": "string"
+          },
+          "scale": {
+            "default": 4,
+            "description": "Integer zoom factor",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "onionSkin": {
+            "default": true,
+            "description": "Ghost previous frame behind each",
+            "type": "boolean"
+          },
+          "background": {
+            "description": "Hex colour or \"checker\" (default)",
+            "type": "string"
+          },
+          "gifPath": {
+            "description": "Also write an animated GIF here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_stack",
+      "description": "Draw a sprite stack (a 3D-looking object made of flat slices, bottom to top) in one call and see it at 8 angles. Writes slice_00.pxdef.json upwards into dir; writes nothing if any slice fails. Warns about details too thin to survive turning.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Folder for the slices, e.g. art/truck/slices"
+          },
+          "width": {
+            "default": 32,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "height": {
+            "default": 32,
+            "description": "Canvas height of each slice (the object's length)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "paletteProfile": {
+            "description": "Palette file path (see create_palette)",
+            "type": "string"
+          },
+          "palettePreset": {
+            "description": "Built-in starter palette key, e.g. pico8",
+            "type": "string"
+          },
+          "palette": {
+            "description": "Hex list; index 0 must be #00000000",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slices": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "description": "Start from a copy of this earlier slice (0 = first in this list)",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4096
+                },
+                "steps": {
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "op"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  "description": "Steps as in the draw tool"
+                },
+                "repeat": {
+                  "description": "Use this slice for several layers (default 1)",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200
+                }
+              }
+            },
+            "description": "Slices from bottom to top"
+          },
+          "layerSpacing": {
+            "default": 1,
+            "description": "Screen pixels between slices at 1x",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 4
+          },
+          "yScale": {
+            "default": 0.75,
+            "description": "Vertical squash from the camera angle; 1 = straight down",
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 1
+          },
+          "fillGaps": {
+            "default": true,
+            "description": "Repeat slices so layerSpacing above 1 leaves no gaps",
+            "type": "boolean"
+          },
+          "groundShadow": {
+            "default": true,
+            "type": "boolean"
+          },
+          "background": {
+            "default": "#7F8B99",
+            "description": "Opaque hex colour, \"checker\" or \"transparent\"",
+            "type": "string"
+          },
+          "grayscale": {
+            "default": false,
+            "description": "Check light/dark contrast without colour",
+            "type": "boolean"
+          },
+          "scale": {
+            "default": 4,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace slice files that already exist",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dir",
+          "slices"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview_stack",
+      "description": "Show slices stacked and turned at several angles, with thin-detail warnings. Can also save the PNG (outPath) and a looping GIF (outGifPath).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+            },
+            "description": "Slice sprites ordered bottom to top, all the same size. A path may repeat."
+          },
+          "frames": {
+            "description": "Evenly spaced angles to show (default 8)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 72
+          },
+          "angles": {
+            "description": "Exact angles in degrees, clockwise (instead of frames)",
+            "minItems": 1,
+            "maxItems": 72,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "layerSpacing": {
+            "default": 1,
+            "description": "Screen pixels between slices at 1x",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 4
+          },
+          "yScale": {
+            "default": 0.75,
+            "description": "Vertical squash from the camera angle; 1 = straight down",
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 1
+          },
+          "fillGaps": {
+            "default": true,
+            "description": "Repeat slices so layerSpacing above 1 leaves no gaps",
+            "type": "boolean"
+          },
+          "groundShadow": {
+            "default": true,
+            "type": "boolean"
+          },
+          "background": {
+            "default": "#7F8B99",
+            "description": "Opaque hex colour, \"checker\" or \"transparent\"",
+            "type": "string"
+          },
+          "grayscale": {
+            "default": false,
+            "description": "Check light/dark contrast without colour",
+            "type": "boolean"
+          },
+          "scale": {
+            "default": 4,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "columns": {
+            "default": 4,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "outPath": {
+            "description": "Also write the PNG here",
+            "type": "string",
+            "minLength": 1
+          },
+          "outGifPath": {
+            "description": "Also write a looping GIF of a full turn here",
+            "type": "string",
+            "minLength": 1
+          },
+          "gifFrames": {
+            "default": 24,
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 72
+          },
+          "fps": {
+            "default": 12.5,
+            "description": "GIF speed",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_stack",
+      "description": "Export a stack for game engines: a 1x strip <name>.png (bottom first) and <name>.stack.json with slice positions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+            },
+            "description": "Slice sprites ordered bottom to top, all the same size. A path may repeat."
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "direction": {
+            "default": "horizontal",
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "extrude": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "layerSpacing": {
+            "default": 1,
+            "description": "Screen pixels between slices at 1x",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 4
+          },
+          "yScale": {
+            "default": 0.75,
+            "description": "Vertical squash from the camera angle; 1 = straight down",
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "paths",
+          "outputDir",
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_tileset",
+      "description": "Create a tileset sprite arranged as a columns x rows grid of tiles. Draw individual tiles with draw's tile option; for autotiles, draw pieces 0..4 (0 single, 1 horizontal, 2 vertical, 3 fill, 4 inner) and run generate_autotile. Won't overwrite an existing file unless overwrite is true.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "tileWidth": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "description": "Width of one tile in pixels"
+          },
+          "tileHeight": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "description": "Height of one tile in pixels"
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Tiles per row"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Number of tile rows"
+          },
+          "palettePreset": {
+            "description": "Built-in preset key",
+            "type": "string"
+          },
+          "paletteProfile": {
+            "description": "Palette JSON file path",
+            "type": "string"
+          },
+          "palette": {
+            "description": "Hex colour list (index 0 transparent)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace existing file",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "tileWidth",
+          "tileHeight",
+          "columns",
+          "rows"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "generate_autotile",
+      "description": "Build a full autotile set from tiles 0..4 of a tileset (0 single, 1 horizontal, 2 vertical, 3 fill, 4 inner): blob47 (corners and sides), edge16 (sides) or corner16 (corners). Writes a new tileset whose tiles know their neighbours.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tileset with the five pieces"
+          },
+          "outPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "New tileset file to write"
+          },
+          "type": {
+            "default": "blob47",
+            "type": "string",
+            "enum": [
+              "blob47",
+              "edge16",
+              "corner16"
+            ]
+          },
+          "name": {
+            "description": "Terrain name (default: the output file name)",
+            "type": "string",
+            "minLength": 1
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "overwrite": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "outPath"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview_tiling",
+      "description": "Check tiles in use: a tile repeated 3x3 to show seams (any sprite works as one tile), or for an autotile set, a random map built from it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "tile": {
+            "description": "Tile to repeat; omit on an autotile set to see a random map",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "mapWidth": {
+            "default": 16,
+            "description": "Random map size in tiles",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 48
+          },
+          "mapHeight": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 48
+          },
+          "seed": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "scale": {
+            "default": 2,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "background": {
+            "description": "Hex colour or \"checker\" (default)",
+            "type": "string"
+          },
+          "outPath": {
+            "description": "Also save the image here (.png)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_tileset",
+      "description": "Export a tileset as <name>.png plus a Tiled .tsx, Godot 4 TileSet .tres or Defold .tilesource. Autotile sets carry their terrain (Tiled Wang set, Godot terrain).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "tiled",
+              "godot",
+              "defold"
+            ]
+          },
+          "name": {
+            "description": "File name (default: the sprite name)",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "path",
+          "outputDir",
+          "format"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_png",
+      "description": "Write one frame of a sprite as a 1x <spriteName>.png in outputDir, overwriting any existing file. Refuses colours outside the sprite's palette profile and returns the output path. For all frames or packed atlases, use export_spritesheet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Destination directory"
+          },
+          "spriteName": {
+            "description": "File name without extension (default: the sprite name)",
+            "type": "string"
+          },
+          "frame": {
+            "description": "Frame index (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "path",
+          "outputDir"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_to_defold",
+      "description": "Export one sprite as a 1x <spriteName>.png and Defold <spriteName>.atlas, checking game.project for nearest filtering. Overwrites the PNG and writes the atlas (existing atlases not written by Pixgen are kept unchanged). The game.project check is read-only and warns if filtering is not nearest or no project is found. For multi-sprite or flipbook atlases, use export_defold_atlas.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Directory where <spriteName>.png and <spriteName>.atlas are written"
+          },
+          "spriteName": {
+            "description": "Base filename without extension (default: sprite name)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "outputDir"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_spritesheet",
+      "description": "Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), overwriting existing files. Animated sprites add every frame and an animation per tag; validates palette profiles and returns dimensions and paths. Use export_to_godot or export_defold_atlas for engine-native resources.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+            },
+            "description": "Sprite files to pack"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Destination directory"
+          },
+          "sheetName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Base filename without extension"
+          },
+          "layout": {
+            "default": "grid",
+            "description": "Packing mode",
+            "type": "string",
+            "enum": [
+              "grid",
+              "tight"
+            ]
+          },
+          "columns": {
+            "description": "Sprites per row (grid layout)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "padding": {
+            "default": 0,
+            "description": "Empty pixels between frames",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          },
+          "extrude": {
+            "default": 0,
+            "description": "Duplicated edge pixels per frame",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "maxWidth": {
+            "default": 2048,
+            "description": "Max sheet width in pixels",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "format": {
+            "default": "pixgen",
+            "description": "JSON metadata format",
+            "type": "string",
+            "enum": [
+              "pixgen",
+              "aseprite-hash",
+              "aseprite-array"
+            ]
+          },
+          "animations": {
+            "description": "Optional named animations",
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Animation name"
+                },
+                "frames": {
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Frame sprite names/paths"
+                },
+                "fps": {
+                  "description": "Playback speed in fps",
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "loop": {
+                  "description": "Loop animation",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "frames"
+              ]
+            }
+          }
+        },
+        "required": [
+          "paths",
+          "outputDir",
+          "sheetName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_defold_atlas",
+      "description": "Export sprites and flipbook animations as PNGs plus one Defold <atlasName>.atlas, sharing duplicate frames. An animated sprite in images becomes a flipbook per tag. Never overwrites an atlas Pixgen didn't write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "outputDir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "atlasName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "imagesDir": {
+            "description": "Optional subdirectory inside outputDir for exported PNGs",
+            "type": "string",
+            "minLength": 1
+          },
+          "images": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+            }
+          },
+          "animations": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "frames": {
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+                  }
+                },
+                "fps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "playback": {
+                  "type": "string",
+                  "enum": [
+                    "PLAYBACK_ONCE_FORWARD",
+                    "PLAYBACK_LOOP_FORWARD",
+                    "PLAYBACK_ONCE_BACKWARD",
+                    "PLAYBACK_LOOP_BACKWARD",
+                    "PLAYBACK_ONCE_PINGPONG",
+                    "PLAYBACK_LOOP_PINGPONG"
+                  ]
+                },
+                "flipHorizontal": {
+                  "type": "boolean"
+                },
+                "flipVertical": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "frames"
+              ]
+            }
+          },
+          "margin": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "extrudeBorders": {
+            "default": 2,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "innerPadding": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          }
+        },
+        "required": [
+          "outputDir",
+          "atlasName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_to_godot",
+      "description": "Export sprites for Godot 4 as a packed 1x <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames for animated ones). Overwrites the PNG and Pixgen-generated .tres files (foreign .tres files are kept unchanged); the project.godot Nearest-filter check is read-only and warns if missing or blurry. Returns written paths; for generic JSON sheets use export_spritesheet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+            },
+            "description": "Sprite files to export"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Destination directory"
+          },
+          "sheetName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Base texture filename"
+          }
+        },
+        "required": [
+          "paths",
+          "outputDir",
+          "sheetName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_variants",
+      "description": "Export colour-swapped copies of one sprite across all frames and layers as 1x PNGs (and optional .pxdef.json files). Validates indices against the sprite's palette/profile, overwrites <variant.name>.png (and <variant.name>.pxdef.json when sourceDir is set), and returns all output paths.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Directory for exported <variant.name>.png files (overwrites existing)"
+          },
+          "variants": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Variant output filename without extension"
+                },
+                "replaceMap": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "Source palette index (as string key) -> target palette index; applied atomically"
+                },
+                "sourceDir": {
+                  "description": "Optional directory to also write <name>.pxdef.json (overwrites existing)",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "replaceMap"
+              ]
+            },
+            "description": "Colour-swapped variants to export"
+          }
+        },
+        "required": [
+          "path",
+          "outputDir",
+          "variants"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "import_png",
+      "description": "Convert a PNG into a sprite file, snapping pixels to the nearest palette colour (alpha < 128 becomes transparent). Always overwrites path (reversible with undo); errors if the PNG is missing or too large. Returns sprite size and snapped pixel count.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "png": {
+            "type": "string",
+            "minLength": 1,
+            "description": "PNG file to read"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "paletteProfile": {
+            "description": "Palette JSON file path",
+            "type": "string"
+          },
+          "palettePreset": {
+            "description": "Built-in preset key",
+            "type": "string"
+          },
+          "palette": {
+            "description": "Hex colour list (index 0 transparent)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "description": "Sprite name (default: file name)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "png",
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "import_aseprite",
+      "description": "Turn an .aseprite/.ase file into a sprite file, keeping frames, durations, layers (and their visibility) and tags. Replaces the sprite file if it exists (undo works).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": ".aseprite or .ase file to read"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_aseprite",
+      "description": "Export a sprite as an indexed .aseprite/.ase file preserving frames, durations, layers, and tags. Overwrites outPath (must end in .aseprite or .ase); validates palette profile and returns the output path. Use import_aseprite to read Aseprite files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sprite file relative to the root, e.g. art/hero.pxdef.json"
+          },
+          "outPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File to write, e.g. art/hero.aseprite"
+          }
+        },
+        "required": [
+          "path",
+          "outPath"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

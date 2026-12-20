@@ -1,6 +1,6 @@
 {
   "name": "pixgen",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "MCP server for indexed pixel art: sprites, animations, tilesets, and Godot, Defold and Aseprite exports",
   "mcpName": "io.github.Ali-hagha/pixgen",
   "type": "module",
