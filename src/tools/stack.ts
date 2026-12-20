@@ -9,7 +9,7 @@ import { cloneCanvas, MAX_CANVAS_SIZE, newCanvas } from "../sprite.js";
 import { evenAngles, MAX_STACK_FRAMES, MAX_STACK_SLICES, renderStackGif, renderStackTurntable } from "../stack.js";
 import type { CanvasState } from "../types.js";
 import type { ToolContext } from "./context.js";
-import { angleList, safe, text } from "./context.js";
+import { ANN, angleList, safe, text } from "./context.js";
 import { int, layerSpacingArg, looseStepsArg, parseSteps, stackLookArgs, stackPathsArg, yScaleArg } from "./schemas.js";
 
 /** Sprite stacks: create_stack, preview_stack, export_stack. */
@@ -21,6 +21,7 @@ export function registerStackTools(ctx: ToolContext): void {
     {
       description:
         "Draw a sprite stack (a 3D-looking object made of flat slices, bottom to top) in one call and see it at 8 angles. Writes slice_00.pxdef.json upwards into dir; writes nothing if any slice fails. Warns about details too thin to survive turning.",
+      annotations: ANN.write,
       inputSchema: {
         dir: z.string().min(1).describe("Folder for the slices, e.g. art/truck/slices"),
         width: int().min(1).max(MAX_CANVAS_SIZE).optional().default(32),
@@ -137,6 +138,7 @@ export function registerStackTools(ctx: ToolContext): void {
     {
       description:
         "Show slices stacked and turned at several angles, with thin-detail warnings. Can also save the PNG (outPath) and a looping GIF (outGifPath).",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         paths: stackPathsArg,
         frames: int().min(1).max(MAX_STACK_FRAMES).optional().describe("Evenly spaced angles to show (default 8)"),
@@ -198,6 +200,7 @@ export function registerStackTools(ctx: ToolContext): void {
     {
       description:
         "Export a stack for game engines: a 1x strip <name>.png (bottom first) and <name>.stack.json with slice positions.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         paths: stackPathsArg,
         outputDir: z.string().min(1),

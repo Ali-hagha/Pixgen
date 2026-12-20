@@ -17,7 +17,7 @@ import {
 import { cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS, validateSlice9 } from "../sprite.js";
 import type { Slice9Insets } from "../types.js";
 import type { ToolContext } from "./context.js";
-import { defaultName, paletteLines, safe, text } from "./context.js";
+import { ANN, defaultName, paletteLines, safe, text } from "./context.js";
 import { color, int, pathArg, slice9Schema } from "./schemas.js";
 
 /** Palettes and sprite setup: create_sprite, set_palette, list_palettes, create_palette, load_palette_profile, set_slice9. */
@@ -29,6 +29,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
     {
       description:
         "Create a sprite file (default 16x16, max 128x128). Colours from palettePreset, paletteProfile (a palette file) or palette (hex list, index 0 = #00000000). Won't replace a file unless overwrite.",
+      annotations: ANN.write,
       inputSchema: {
         path: pathArg,
         width: int().min(1).max(MAX_CANVAS_SIZE).optional().default(16),
@@ -68,6 +69,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
     {
       description:
         'Replace a sprite\'s palette in every frame and layer. match "index" (default) keeps pixel indices (ones past the end become transparent); "nearest" moves each pixel to the closest new colour. map forces chosen indices, e.g. {"3": 5}.',
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
         paletteProfile: z.string().optional(),
@@ -137,10 +139,11 @@ export function registerPaletteTools(ctx: ToolContext): void {
     "generate_ramp",
     {
       description:
-        "Make a shading ramp from one colour, dark to light, with hue shifting (shadows lean blue, highlights lean yellow). addTo appends it to a palette file.",
+        "Make a shading ramp from one colour, dark to light, with hue shifting (shadows lean blue, highlights lean yellow). Read-only unless addTo is set, which appends missing entries to that palette file (never overwrites existing colours) and errors above max palette size. Returns the hex ramp; for creating a full palette file, use create_palette.",
+      annotations: ANN.appendIdempotent,
       inputSchema: {
         base: z.string().describe("Base colour, e.g. #3A9D5D; it is kept as the middle shade"),
-        count: z.number().int().min(2).max(16).optional().default(5),
+        count: z.number().int().min(2).max(16).optional().default(5).describe("Number of shades in the ramp"),
         hueShift: z.number().min(0).max(90).optional().default(20).describe("Degrees of hue turn at the ends"),
         name: z.string().min(1).optional().describe('Colour name prefix (default "ramp"): ramp_1 is the darkest'),
         addTo: z.string().optional().describe("Palette file (.json) to append the ramp to"),
@@ -181,7 +184,8 @@ export function registerPaletteTools(ctx: ToolContext): void {
     "import_palette",
     {
       description:
-        "Make a palette file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase swatches, an Aseprite file, or pasted hex colours (text). Repeated colours are dropped.",
+        "Create a palette JSON file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase, Aseprite file, or pasted hex colours (text). Drops duplicate colours and rejects existing files unless overwrite is true; pass either file or text (both or neither errors). Returns numbered palette entries; unlike create_palette, this parses external files or raw hex lists.",
+      annotations: ANN.write,
       inputSchema: {
         path: z
           .string()
@@ -190,8 +194,8 @@ export function registerPaletteTools(ctx: ToolContext): void {
           .describe("Palette file to write, e.g. art/palette.json"),
         file: z.string().min(1).optional().describe("Palette file to read"),
         text: z.string().optional().describe('Hex colours instead of a file, e.g. "#1a1c2c #5d275d ..."'),
-        name: z.string().min(1).optional(),
-        overwrite: z.boolean().optional().default(false),
+        name: z.string().min(1).optional().describe("Palette name (default: file name)"),
+        overwrite: z.boolean().optional().default(false).describe("Replace existing palette file"),
       },
     },
     safe(async (a) => {
@@ -240,7 +244,8 @@ export function registerPaletteTools(ctx: ToolContext): void {
     "list_palettes",
     {
       description:
-        "List the built-in palettes (default, pico8, sweetie16, gameboy, 1bit) with each colour's index and name.",
+        "List the built-in palettes (default, pico8, sweetie16, gameboy, 1bit) with each colour's index and name. Read-only lookup taking no arguments; use load_palette_profile to inspect one preset or file.",
+      annotations: ANN.readOnly,
       inputSchema: {},
     },
     safe(async () => {
@@ -259,6 +264,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
     {
       description:
         "Create a palette file of named colours for sprites to share via paletteProfile; returns each colour's index. Index 0 (transparent) is added for you.",
+      annotations: ANN.write,
       inputSchema: {
         path: z
           .string()
@@ -293,10 +299,19 @@ export function registerPaletteTools(ctx: ToolContext): void {
   server.registerTool(
     "load_palette_profile",
     {
-      description: "Show a palette file or built-in preset with each colour's index.",
+      description:
+        "Read a palette file or built-in preset and return its numbered colour entries. Read-only lookup returning [index] hex name lines (index 0 = transparent). Pass exactly one of path or palettePreset (both or neither errors). Use list_palettes to browse presets, set_palette to apply a palette to a sprite, or preview to render pixels.",
+      annotations: ANN.readOnly,
       inputSchema: {
-        path: z.string().min(1).optional(),
-        palettePreset: z.string().optional(),
+        path: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Palette JSON file relative to root; mutually exclusive with palettePreset"),
+        palettePreset: z
+          .string()
+          .optional()
+          .describe("Built-in preset key from list_palettes; mutually exclusive with path"),
       },
     },
     safe(async (a) => {
@@ -318,10 +333,12 @@ export function registerPaletteTools(ctx: ToolContext): void {
   server.registerTool(
     "set_slice9",
     {
-      description: "Set or clear 9-slice insets [left, top, right, bottom] for UI panels and buttons.",
+      description:
+        "Set or clear 9-slice insets [left, top, right, bottom] in place across all frames and layers for UI panels and buttons. Reversible with undo; errors if insets exceed the sprite dimensions. Returns the updated insets or clear confirmation.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
-        slice9: slice9Schema.nullable(),
+        slice9: slice9Schema.nullable().describe("Insets [left, top, right, bottom], or null to clear"),
       },
     },
     safe(async (a) =>

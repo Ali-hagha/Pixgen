@@ -66,7 +66,8 @@ Requires **Node.js >= 20**.
 ### Claude Code
 
 ```bash
-claude mcp add pixgen -- npx -y pixgen --root .
+# Recommended: smaller context with the 12 core tools
+claude mcp add pixgen -- npx -y pixgen --root . --tools core
 ```
 
 ### Claude Desktop / Cursor / Windsurf / VS Code
@@ -78,11 +79,13 @@ Add Pixgen to your MCP configuration (`claude_desktop_config.json`, `.cursor/mcp
   "mcpServers": {
     "pixgen": {
       "command": "npx",
-      "args": ["-y", "pixgen", "--root", "/path/to/your/game-project"]
+      "args": ["-y", "pixgen", "--root", "/path/to/your/game-project", "--tools", "core"]
     }
   }
 }
 ```
+
+Remove `--tools core` for all 42 tools, or pick a domain preset (`animation`, `tileset`, `godot`, `defold`). See [Tool profiles](#tool-profiles).
 
 ### Try It
 
@@ -100,7 +103,7 @@ Pixgen only writes inside its **workspace root**. The root is, in order of prece
 | `--root <dir>` | `PIXGEN_ROOT` | `"root"` | Set the workspace root. All writes are confined inside it. |
 | `--strict-root` | `PIXGEN_STRICT_ROOT` | `"strictRoot"` | Also refuse reads outside the root (imports, templates, blits, palettes). |
 | `--allow-any-path` | `PIXGEN_ALLOW_ANY_PATH` | `"allowAnyPath"` | Turn the write limit off, as before v2.0. Not recommended. |
-| `--tools <core\|full>` | `PIXGEN_TOOLS` | — | Which tools to offer. `core` (12 tools) keeps the agent's context small; `full` (default) has all 40. See [Tool profiles](#tool-profiles). |
+| `--tools <profile>` | `PIXGEN_TOOLS` | — | Which tools to offer: `core` (12), `tileset` (13), `animation` (15), `godot` (20), `defold` (21), or `full` (default, all 42). See [Tool profiles](#tool-profiles). |
 | `-v`, `--version` | — | — | Print `pixgen <version>` and exit. |
 | `-h`, `--help` | — | — | Print CLI usage help and exit. |
 
@@ -123,11 +126,16 @@ To keep one bad call from hanging the server, Pixgen refuses: sprite, palette an
 
 ### Tool profiles
 
-Every tool description and schema takes up room in the agent's context. With `--tools core`, Pixgen offers only what
-most sessions need: `list_palettes`, `create_palette`, `create_sprite`, `draw`, `preview`, `lint_sprite`,
-`clone_sprite`, `undo`, `create_stack`, `preview_stack`, `export_png` and `export_spritesheet`. Use the default
-`full` profile for animation frames and layers, tilesets, palette tools, Godot, Defold and Aseprite files, imports,
-cropping and resizing.
+Every tool description and schema takes up room in the agent's context. Pass `--tools <profile>` (or set `PIXGEN_TOOLS`) to expose only what your workflow needs:
+
+| Profile | Tools | What it includes |
+|---|---|---|
+| `core` | 12 | Essential draw, preview, lint, stack, and PNG/spritesheet export tools (recommended for general use). |
+| `tileset` | 13 | Essential draw/preview tools (minus spritesheets) plus `create_tileset`, `generate_autotile`, `preview_tiling`, `export_tileset`. |
+| `animation` | 15 | Essential draw/export tools plus `edit_frames`, `edit_layers`, `preview_animation`, `export_aseprite`, `import_aseprite`. |
+| `godot` | 20 | Essential tools plus animation, `set_slice9`, tilesets, `export_variants`, and `export_to_godot`. |
+| `defold` | 21 | Essential tools plus animation, `set_slice9`, tilesets, `export_variants`, `export_to_defold`, and `export_defold_atlas`. |
+| `full` | 42 | Default — every tool (palette utilities, resize/crop, workspace helpers, all engines and imports). |
 
 ```json
 { "command": "npx", "args": ["-y", "pixgen", "--tools", "core"] }
@@ -188,10 +196,10 @@ Animated sprites give a strip of their frames (`hero.png`) and a GIF (`hero.gif`
 ## Tools
 
 <!-- tools:start -->
-Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, sprite stacks, and engine exports. Every parameter is listed in the [tool reference](docs/tools.md).
+Pixgen exposes **42 MCP tools** across palettes, drawing, visual inspection, sprite stacks, and engine exports. Every parameter is listed in the [tool reference](docs/tools.md).
 
 <details>
-<summary><strong>All 40 tools</strong></summary>
+<summary><strong>All 42 tools</strong></summary>
 
 #### Palettes & Setup
 
@@ -200,23 +208,25 @@ Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, spr
 | [`create_sprite`](docs/tools.md#create_sprite) | Create a sprite file (default 16x16, max 128x128). |
 | [`set_palette`](docs/tools.md#set_palette) | Replace a sprite's palette in every frame and layer. |
 | [`generate_ramp`](docs/tools.md#generate_ramp) | Make a shading ramp from one colour, dark to light, with hue shifting (shadows lean blue, highlights lean yellow). |
-| [`import_palette`](docs/tools.md#import_palette) | Make a palette file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase swatches, an Aseprite file, or pasted hex colours (text). |
+| [`import_palette`](docs/tools.md#import_palette) | Create a palette JSON file from a GIMP .gpl, JASC .pal, Lospec .hex, Adobe .ase, Aseprite file, or pasted hex colours (text). |
 | [`list_palettes`](docs/tools.md#list_palettes) | List the built-in palettes (default, pico8, sweetie16, gameboy, 1bit) with each colour's index and name. |
 | [`create_palette`](docs/tools.md#create_palette) | Create a palette file of named colours for sprites to share via paletteProfile; returns each colour's index. |
-| [`load_palette_profile`](docs/tools.md#load_palette_profile) | Show a palette file or built-in preset with each colour's index. |
-| [`set_slice9`](docs/tools.md#set_slice9) | Set or clear 9-slice insets [left, top, right, bottom] for UI panels and buttons. |
+| [`load_palette_profile`](docs/tools.md#load_palette_profile) | Read a palette file or built-in preset and return its numbered colour entries. |
+| [`set_slice9`](docs/tools.md#set_slice9) | Set or clear 9-slice insets [left, top, right, bottom] in place across all frames and layers for UI panels and buttons. |
 
 #### Draw & Edit
 
 | Tool | What it does |
 |---|---|
 | [`set_pixels`](docs/tools.md#set_pixels) | Set single pixels [[x, y, color], ...]; each must be on the canvas. |
-| [`fill_rect`](docs/tools.md#fill_rect) | Fill a rectangle; the part outside the canvas is trimmed. |
+| [`fill_rect`](docs/tools.md#fill_rect) | Fill a single rectangle in place; pixels outside the canvas are trimmed. |
 | [`draw`](docs/tools.md#draw) | Apply drawing steps in order; if one fails, nothing changes. |
 | [`transform_sprite`](docs/tools.md#transform_sprite) | Flip (h or v), rotate clockwise (90, 180, 270) or scale up (2x, 3x...) the whole sprite: every frame and layer. |
-| [`resize_sprite`](docs/tools.md#resize_sprite) | Resize the canvas (1..128 per side), placing existing pixels by anchor. |
-| [`crop_sprite`](docs/tools.md#crop_sprite) | Trim transparent borders, keeping optional padding. |
-| [`clone_sprite`](docs/tools.md#clone_sprite) | Copy a sprite to a new file, e.g. for animation frames or variants. |
+| [`resize_sprite`](docs/tools.md#resize_sprite) | Resize a sprite canvas (1..128 per side) in place without resampling, aligning existing pixels by anchor. |
+| [`crop_sprite`](docs/tools.md#crop_sprite) | Trim transparent borders in place around the combined content bounds of all frames and layers. |
+| [`clone_sprite`](docs/tools.md#clone_sprite) | Copy a sprite file (all frames, layers, tags, and slice9) to a new path, e.g. for animation frames or variants. |
+| [`list_sprites`](docs/tools.md#list_sprites) | List .pxdef.json sprite files under the workspace root (or a subdirectory). |
+| [`delete_sprite`](docs/tools.md#delete_sprite) | Delete a .pxdef.json sprite file inside the workspace root and clear its undo history. |
 | [`undo`](docs/tools.md#undo) | Restore the previous version of a sprite (up to 20 steps; kept in .pixgen/history/ so it survives restarts). |
 | [`redo`](docs/tools.md#redo) | Put back what undo took away (until the sprite is changed again). |
 
@@ -224,18 +234,18 @@ Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, spr
 
 | Tool | What it does |
 |---|---|
-| [`get_ascii_preview`](docs/tools.md#get_ascii_preview) | Text view of a sprite with rulers and the palette legend. |
+| [`get_ascii_preview`](docs/tools.md#get_ascii_preview) | Return a read-only ASCII text view of one sprite frame with coordinate rulers and palette legend. |
 | [`preview`](docs/tools.md#preview) | Look at a sprite: returns a zoomed image with a pixel grid. |
-| [`render_sheet`](docs/tools.md#render_sheet) | Show many sprites side by side in one image, for reviewing a batch; optionally save it to outPath. |
-| [`lint_sprite`](docs/tools.md#lint_sprite) | Check a sprite for 1px orphan pixels, fill ratio, colour count and contrast. |
+| [`render_sheet`](docs/tools.md#render_sheet) | Render multiple sprites side by side in one image for batch review, optionally saving the PNG to outPath. |
+| [`lint_sprite`](docs/tools.md#lint_sprite) | Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. |
 
 #### Animation & Layers
 
 | Tool | What it does |
 |---|---|
 | [`edit_frames`](docs/tools.md#edit_frames) | Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. |
-| [`edit_layers`](docs/tools.md#edit_layers) | Layers: add (empty, above layer), delete, rename, show, hide, move, merge (layer onto the one below; without layer, flatten all visible). |
-| [`preview_animation`](docs/tools.md#preview_animation) | Look at an animation: every frame (or one tag's frames, in play order) side by side, the previous frame ghosted behind each. |
+| [`edit_layers`](docs/tools.md#edit_layers) | Manage sprite layers in place: add, delete, rename, show, hide, move, or merge (onto the layer below, or flatten all visible when layer is omitted). |
+| [`preview_animation`](docs/tools.md#preview_animation) | Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. |
 
 #### Sprite Stacks
 
@@ -249,7 +259,7 @@ Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, spr
 
 | Tool | What it does |
 |---|---|
-| [`create_tileset`](docs/tools.md#create_tileset) | Create a tileset: a sprite that is a grid of columns x rows tiles. |
+| [`create_tileset`](docs/tools.md#create_tileset) | Create a tileset sprite arranged as a columns x rows grid of tiles. |
 | [`generate_autotile`](docs/tools.md#generate_autotile) | Build a full autotile set from tiles 0..4 of a tileset (0 single, 1 horizontal, 2 vertical, 3 fill, 4 inner): blob47 (corners and sides), edge16 (sides) or corner16 (corners). |
 | [`preview_tiling`](docs/tools.md#preview_tiling) | Check tiles in use: a tile repeated 3x3 to show seams (any sprite works as one tile), or for an autotile set, a random map built from it. |
 | [`export_tileset`](docs/tools.md#export_tileset) | Export a tileset as <name>.png plus a Tiled .tsx, Godot 4 TileSet .tres or Defold .tilesource. |
@@ -258,15 +268,15 @@ Pixgen exposes **40 MCP tools** across palettes, drawing, visual inspection, spr
 
 | Tool | What it does |
 |---|---|
-| [`export_png`](docs/tools.md#export_png) | Write <spriteName>.png at 1x into outputDir. |
-| [`export_to_defold`](docs/tools.md#export_to_defold) | Write <spriteName>.png and a one-image Defold <spriteName>.atlas, and check game.project uses nearest filtering. |
-| [`export_spritesheet`](docs/tools.md#export_spritesheet) | Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), with optional animations. |
+| [`export_png`](docs/tools.md#export_png) | Write one frame of a sprite as a 1x <spriteName>.png in outputDir, overwriting any existing file. |
+| [`export_to_defold`](docs/tools.md#export_to_defold) | Export one sprite as a 1x <spriteName>.png and Defold <spriteName>.atlas, checking game.project for nearest filtering. |
+| [`export_spritesheet`](docs/tools.md#export_spritesheet) | Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), overwriting existing files. |
 | [`export_defold_atlas`](docs/tools.md#export_defold_atlas) | Export sprites and flipbook animations as PNGs plus one Defold <atlasName>.atlas, sharing duplicate frames. |
-| [`export_to_godot`](docs/tools.md#export_to_godot) | Godot 4: pack sprites into <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames with an animation per tag for animated ones), and check project.godot uses Nearest filtering. |
-| [`export_variants`](docs/tools.md#export_variants) | Export colour-swapped copies of one sprite (e.g. button states) as PNGs, and optionally as sprite files. |
-| [`import_png`](docs/tools.md#import_png) | Turn a PNG into a sprite file: pixels under half opacity become transparent, the rest snap to the nearest palette colour. |
+| [`export_to_godot`](docs/tools.md#export_to_godot) | Export sprites for Godot 4 as a packed 1x <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames for animated ones). |
+| [`export_variants`](docs/tools.md#export_variants) | Export colour-swapped copies of one sprite across all frames and layers as 1x PNGs (and optional .pxdef.json files). |
+| [`import_png`](docs/tools.md#import_png) | Convert a PNG into a sprite file, snapping pixels to the nearest palette colour (alpha < 128 becomes transparent). |
 | [`import_aseprite`](docs/tools.md#import_aseprite) | Turn an .aseprite/.ase file into a sprite file, keeping frames, durations, layers (and their visibility) and tags. |
-| [`export_aseprite`](docs/tools.md#export_aseprite) | Write a sprite as an indexed .aseprite file with its frames, durations, layers and tags. |
+| [`export_aseprite`](docs/tools.md#export_aseprite) | Export a sprite as an indexed .aseprite/.ase file preserving frames, durations, layers, and tags. |
 
 </details>
 <!-- tools:end -->

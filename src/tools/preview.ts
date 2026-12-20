@@ -4,7 +4,7 @@ import { colorCounts, lintSprite } from "../ops.js";
 import { renderScaled, renderSheet } from "../render.js";
 import { asciiPreview } from "../sprite.js";
 import type { ToolContext } from "./context.js";
-import { safe, text } from "./context.js";
+import { ANN, safe, text } from "./context.js";
 import { frameArg, int, pathArg } from "./schemas.js";
 
 /** Previews and linting: get_ascii_preview, preview, render_sheet, lint_sprite. */
@@ -24,7 +24,9 @@ export function registerPreviewTools(ctx: ToolContext): void {
   server.registerTool(
     "get_ascii_preview",
     {
-      description: "Text view of a sprite with rulers and the palette legend.",
+      description:
+        "Return a read-only ASCII text view of one sprite frame with coordinate rulers and palette legend. Errors if the file or frame does not exist. Use preview for a zoomed PNG image.",
+      annotations: ANN.readOnly,
       inputSchema: { path: pathArg, frame: frameArg },
     },
     safe(async (a) => {
@@ -38,6 +40,7 @@ export function registerPreviewTools(ctx: ToolContext): void {
     {
       description:
         "Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting.",
+      annotations: ANN.readOnly,
       inputSchema: {
         path: pathArg,
         scale: int().min(1).max(32).optional().default(8),
@@ -73,14 +76,16 @@ export function registerPreviewTools(ctx: ToolContext): void {
   server.registerTool(
     "render_sheet",
     {
-      description: "Show many sprites side by side in one image, for reviewing a batch; optionally save it to outPath.",
+      description:
+        "Render multiple sprites side by side in one image for batch review, optionally saving the PNG to outPath. Always returns an inline PNG image plus a summary of rendered sprites; when outPath is set, writes/overwrites that file. Unlike preview (single sprite) or export_spritesheet (1x asset + JSON), this is for visual inspection.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
-        paths: z.array(z.string().min(1)).min(1).max(100),
-        outPath: z.string().optional(),
-        scale: int().min(1).max(32).optional().default(4),
-        columns: int().min(1).optional(),
+        paths: z.array(z.string().min(1)).min(1).max(100).describe("Sprite files to render side by side"),
+        outPath: z.string().optional().describe("Optional PNG output path; overwrites existing file"),
+        scale: int().min(1).max(32).optional().default(4).describe("Integer zoom factor"),
+        columns: int().min(1).optional().describe("Sprites per row (default: auto grid)"),
         background: z.string().optional().describe('Tile colour behind each sprite (default "#33383f")'),
-        grayscale: z.boolean().optional().default(false),
+        grayscale: z.boolean().optional().default(false).describe("Render in grayscale to check value contrast"),
       },
     },
     safe(async (a) => {
@@ -108,7 +113,9 @@ export function registerPreviewTools(ctx: ToolContext): void {
   server.registerTool(
     "lint_sprite",
     {
-      description: "Check a sprite for 1px orphan pixels, fill ratio, colour count and contrast.",
+      description:
+        "Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK).",
+      annotations: ANN.readOnly,
       inputSchema: { path: pathArg, frame: frameArg.describe("Frame to check (default: every frame)") },
     },
     safe(async (a) => {

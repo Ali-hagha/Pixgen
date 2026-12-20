@@ -15,7 +15,7 @@ import { importPng } from "../importer.js";
 import { MAX_LIST_ITEMS, MAX_PNG_FILE_BYTES } from "../limits.js";
 import { frameSummary } from "./animation.js";
 import type { ToolContext } from "./context.js";
-import { defaultName, safe, text } from "./context.js";
+import { ANN, defaultName, safe, text } from "./context.js";
 import { color, frameArg, imageSide, int, pathArg } from "./schemas.js";
 
 /** Exports and PNG import: export_png, export_to_defold, export_spritesheet, export_defold_atlas, export_variants, import_png. */
@@ -25,10 +25,12 @@ export function registerExportTools(ctx: ToolContext): void {
   server.registerTool(
     "export_png",
     {
-      description: "Write <spriteName>.png at 1x into outputDir. Refuses colours outside the sprite's palette file.",
+      description:
+        "Write one frame of a sprite as a 1x <spriteName>.png in outputDir, overwriting any existing file. Refuses colours outside the sprite's palette profile and returns the output path. For all frames or packed atlases, use export_spritesheet.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
-        outputDir: z.string().min(1),
+        outputDir: z.string().min(1).describe("Destination directory"),
         spriteName: z.string().optional().describe("File name without extension (default: the sprite name)"),
         frame: frameArg,
       },
@@ -48,11 +50,12 @@ export function registerExportTools(ctx: ToolContext): void {
     "export_to_defold",
     {
       description:
-        "Write <spriteName>.png and a one-image Defold <spriteName>.atlas, and check game.project uses nearest filtering.",
+        "Export one sprite as a 1x <spriteName>.png and Defold <spriteName>.atlas, checking game.project for nearest filtering. Overwrites the PNG and writes the atlas (existing atlases not written by Pixgen are kept unchanged). The game.project check is read-only and warns if filtering is not nearest or no project is found. For multi-sprite or flipbook atlases, use export_defold_atlas.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
-        outputDir: z.string().min(1),
-        spriteName: z.string().optional(),
+        outputDir: z.string().min(1).describe("Directory where <spriteName>.png and <spriteName>.atlas are written"),
+        spriteName: z.string().optional().describe("Base filename without extension (default: sprite name)"),
       },
     },
     safe(async (a) => {
@@ -72,28 +75,34 @@ export function registerExportTools(ctx: ToolContext): void {
     "export_spritesheet",
     {
       description:
-        "Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), with optional animations. An animated sprite adds every frame and an animation per tag.",
+        "Pack sprites at 1x into <sheetName>.png and <sheetName>.json (pixgen or Aseprite format), overwriting existing files. Animated sprites add every frame and an animation per tag; validates palette profiles and returns dimensions and paths. Use export_to_godot or export_defold_atlas for engine-native resources.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
-        paths: z.array(pathArg).min(1).max(200),
-        outputDir: z.string().min(1),
-        sheetName: z.string().min(1),
-        layout: z.enum(["grid", "tight"]).optional().default("grid"),
-        columns: int().min(1).optional(),
-        padding: int().min(0).max(64).optional().default(0),
-        extrude: int().min(0).max(8).optional().default(0),
-        maxWidth: imageSide().optional().default(2048),
-        format: z.enum(["pixgen", "aseprite-hash", "aseprite-array"]).optional().default("pixgen"),
+        paths: z.array(pathArg).min(1).max(200).describe("Sprite files to pack"),
+        outputDir: z.string().min(1).describe("Destination directory"),
+        sheetName: z.string().min(1).describe("Base filename without extension"),
+        layout: z.enum(["grid", "tight"]).optional().default("grid").describe("Packing mode"),
+        columns: int().min(1).optional().describe("Sprites per row (grid layout)"),
+        padding: int().min(0).max(64).optional().default(0).describe("Empty pixels between frames"),
+        extrude: int().min(0).max(8).optional().default(0).describe("Duplicated edge pixels per frame"),
+        maxWidth: imageSide().optional().default(2048).describe("Max sheet width in pixels"),
+        format: z
+          .enum(["pixgen", "aseprite-hash", "aseprite-array"])
+          .optional()
+          .default("pixgen")
+          .describe("JSON metadata format"),
         animations: z
           .array(
             z.object({
-              name: z.string().min(1),
-              frames: z.array(z.string().min(1)).min(1).max(MAX_LIST_ITEMS),
-              fps: z.number().positive().optional(),
-              loop: z.boolean().optional(),
+              name: z.string().min(1).describe("Animation name"),
+              frames: z.array(z.string().min(1)).min(1).max(MAX_LIST_ITEMS).describe("Frame sprite names/paths"),
+              fps: z.number().positive().optional().describe("Playback speed in fps"),
+              loop: z.boolean().optional().describe("Loop animation"),
             })
           )
           .max(MAX_LIST_ITEMS)
-          .optional(),
+          .optional()
+          .describe("Optional named animations"),
       },
     },
     safe(async (a) => {
@@ -149,6 +158,7 @@ export function registerExportTools(ctx: ToolContext): void {
     {
       description:
         "Export sprites and flipbook animations as PNGs plus one Defold <atlasName>.atlas, sharing duplicate frames. An animated sprite in images becomes a flipbook per tag. Never overwrites an atlas Pixgen didn't write.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         outputDir: z.string().min(1),
         atlasName: z.string().min(1),
@@ -250,11 +260,12 @@ export function registerExportTools(ctx: ToolContext): void {
     "export_to_godot",
     {
       description:
-        "Godot 4: pack sprites into <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames with an animation per tag for animated ones), and check project.godot uses Nearest filtering.",
+        "Export sprites for Godot 4 as a packed 1x <sheetName>.png plus a .tres per sprite (AtlasTexture, or SpriteFrames for animated ones). Overwrites the PNG and Pixgen-generated .tres files (foreign .tres files are kept unchanged); the project.godot Nearest-filter check is read-only and warns if missing or blurry. Returns written paths; for generic JSON sheets use export_spritesheet.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
-        paths: z.array(pathArg).min(1).max(200),
-        outputDir: z.string().min(1),
-        sheetName: z.string().min(1),
+        paths: z.array(pathArg).min(1).max(200).describe("Sprite files to export"),
+        outputDir: z.string().min(1).describe("Destination directory"),
+        sheetName: z.string().min(1).describe("Base texture filename"),
       },
     },
     safe(async (a) => {
@@ -299,20 +310,27 @@ export function registerExportTools(ctx: ToolContext): void {
     "export_variants",
     {
       description:
-        "Export colour-swapped copies of one sprite (e.g. button states) as PNGs, and optionally as sprite files.",
+        "Export colour-swapped copies of one sprite across all frames and layers as 1x PNGs (and optional .pxdef.json files). Validates indices against the sprite's palette/profile, overwrites <variant.name>.png (and <variant.name>.pxdef.json when sourceDir is set), and returns all output paths.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
-        outputDir: z.string().min(1),
+        outputDir: z.string().min(1).describe("Directory for exported <variant.name>.png files (overwrites existing)"),
         variants: z
           .array(
             z.object({
-              name: z.string().min(1),
-              replaceMap: z.record(z.string(), color()),
-              sourceDir: z.string().optional(),
+              name: z.string().min(1).describe("Variant output filename without extension"),
+              replaceMap: z
+                .record(z.string(), color())
+                .describe("Source palette index (as string key) -> target palette index; applied atomically"),
+              sourceDir: z
+                .string()
+                .optional()
+                .describe("Optional directory to also write <name>.pxdef.json (overwrites existing)"),
             })
           )
           .min(1)
-          .max(MAX_LIST_ITEMS),
+          .max(MAX_LIST_ITEMS)
+          .describe("Colour-swapped variants to export"),
       },
     },
     safe(async (a) => {
@@ -330,14 +348,15 @@ export function registerExportTools(ctx: ToolContext): void {
     "import_png",
     {
       description:
-        "Turn a PNG into a sprite file: pixels under half opacity become transparent, the rest snap to the nearest palette colour.",
+        "Convert a PNG into a sprite file, snapping pixels to the nearest palette colour (alpha < 128 becomes transparent). Always overwrites path (reversible with undo); errors if the PNG is missing or too large. Returns sprite size and snapped pixel count.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         png: z.string().min(1).describe("PNG file to read"),
         path: pathArg,
-        paletteProfile: z.string().optional(),
-        palettePreset: z.string().optional(),
-        palette: z.array(z.string()).optional(),
-        name: z.string().optional(),
+        paletteProfile: z.string().optional().describe("Palette JSON file path"),
+        palettePreset: z.string().optional().describe("Built-in preset key"),
+        palette: z.array(z.string()).optional().describe("Hex colour list (index 0 transparent)"),
+        name: z.string().optional().describe("Sprite name (default: file name)"),
       },
     },
     safe(async (a) => {
@@ -371,6 +390,7 @@ export function registerExportTools(ctx: ToolContext): void {
     {
       description:
         "Turn an .aseprite/.ase file into a sprite file, keeping frames, durations, layers (and their visibility) and tags. Replaces the sprite file if it exists (undo works).",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         file: z.string().min(1).describe(".aseprite or .ase file to read"),
         path: pathArg,
@@ -401,7 +421,9 @@ export function registerExportTools(ctx: ToolContext): void {
   server.registerTool(
     "export_aseprite",
     {
-      description: "Write a sprite as an indexed .aseprite file with its frames, durations, layers and tags.",
+      description:
+        "Export a sprite as an indexed .aseprite/.ase file preserving frames, durations, layers, and tags. Overwrites outPath (must end in .aseprite or .ase); validates palette profile and returns the output path. Use import_aseprite to read Aseprite files.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
         outPath: z.string().min(1).describe("File to write, e.g. art/hero.aseprite"),

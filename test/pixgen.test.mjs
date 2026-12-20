@@ -461,6 +461,7 @@ describe("MCP stdio server end-to-end", () => {
         "create_stack",
         "create_tileset",
         "crop_sprite",
+        "delete_sprite",
         "draw",
         "edit_frames",
         "edit_layers",
@@ -482,6 +483,7 @@ describe("MCP stdio server end-to-end", () => {
         "import_png",
         "lint_sprite",
         "list_palettes",
+        "list_sprites",
         "load_palette_profile",
         "preview",
         "preview_animation",
@@ -712,7 +714,10 @@ describe("CLI, strictRoot, presets, canvas ops, packer & multi-export", () => {
     });
     assert.equal(parseCliArgs(["--tools", "core"]).tools, "core");
     assert.equal(parseCliArgs(["--tools=full"]).tools, "full");
-    assert.throws(() => parseCliArgs(["--tools", "tiny"]), /--tools must be core or full, got "tiny"/);
+    assert.throws(
+      () => parseCliArgs(["--tools", "tiny"]),
+      /--tools must be one of core, full, animation, tileset, godot, defold, got "tiny"/
+    );
     assert.throws(() => parseCliArgs(["--tools"]), /Missing profile after --tools/);
     assert.throws(() => parseCliArgs(["--unknown"]), /Unknown argument/);
     assert.throws(() => parseCliArgs(["--root"]), /Missing directory argument/);

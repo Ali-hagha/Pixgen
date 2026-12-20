@@ -26,6 +26,20 @@ export type ToolResult = {
   isError?: boolean;
 };
 
+/** Standard MCP tool annotation presets (all tools are local-only: openWorldHint is always false). */
+export const ANN = {
+  /** Pure read-only lookup or preview with no file writes. */
+  readOnly: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  /** Overwrites or replaces existing state/files idempotently (including optional-output previews). */
+  writeIdempotent: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  /** Modifies or creates files non-idempotently (e.g. overwrite guard default false, draw/edit ops). */
+  write: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  /** Appends missing entries without overwriting or deleting existing ones. */
+  appendIdempotent: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  /** Reversible history navigation (undo / redo). */
+  history: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+} as const;
+
 export function text(t: string): ToolResult {
   return { content: [{ type: "text", text: t }] };
 }

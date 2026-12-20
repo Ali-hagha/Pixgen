@@ -1,11 +1,11 @@
 import { PIXGEN_VERSION } from "./version.js";
 
-export type ToolProfile = "core" | "full";
-export const TOOL_PROFILES: readonly ToolProfile[] = ["core", "full"];
+export type ToolProfile = "core" | "full" | "animation" | "tileset" | "godot" | "defold";
+export const TOOL_PROFILES: readonly ToolProfile[] = ["core", "full", "animation", "tileset", "godot", "defold"];
 
 export function parseToolProfile(value: string, source: string): ToolProfile {
   if ((TOOL_PROFILES as readonly string[]).includes(value)) return value as ToolProfile;
-  throw new Error(`${source} must be core or full, got "${value}".`);
+  throw new Error(`${source} must be one of ${TOOL_PROFILES.join(", ")}, got "${value}".`);
 }
 
 export type CliParseResult =
@@ -31,7 +31,7 @@ export function formatCliHelp(): string {
     "  --root <dir>        Workspace root (default: the current directory). Writes stay inside it.",
     "  --strict-root       Also refuse reads outside the workspace root",
     "  --allow-any-path    Allow writes anywhere, as before v2.0 (not recommended)",
-    "  --tools <profile>   full (default, every tool) or core (the dozen most used, for a smaller tool list)",
+    "  --tools <profile>   full (default), core, animation, tileset, godot, or defold",
     "  -v, --version       Print version and exit",
     "  -h, --help          Show this help message and exit",
     "",
@@ -39,7 +39,7 @@ export function formatCliHelp(): string {
     "  PIXGEN_ROOT            Workspace root directory",
     "  PIXGEN_STRICT_ROOT     Set to 1 or true to enforce root containment on reads too",
     "  PIXGEN_ALLOW_ANY_PATH  Set to 1 or true to allow writes outside the root",
-    "  PIXGEN_TOOLS           Tool profile: full or core",
+    "  PIXGEN_TOOLS           Tool profile: full, core, animation, tileset, godot, or defold",
     "",
     "Config file:",
     '  Place a pixgen.config.json in your project with { "root": ".", "strictRoot": false, "allowAnyPath": false }.',
@@ -98,7 +98,9 @@ export function parseCliArgs(argv: string[]): CliParseResult {
     }
     if (arg === "--tools" || arg.startsWith("--tools=")) {
       const value = arg === "--tools" ? argv[++i] : arg.slice("--tools=".length);
-      if (!value || value.startsWith("-")) throw new Error("Missing profile after --tools (core or full).");
+      if (!value || value.startsWith("-")) {
+        throw new Error(`Missing profile after --tools (${TOOL_PROFILES.join(", ")}).`);
+      }
       tools = parseToolProfile(value, "--tools");
       continue;
     }

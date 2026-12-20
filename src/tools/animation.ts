@@ -24,7 +24,7 @@ import {
 import { cloneCanvas } from "../sprite.js";
 import type { CanvasState, TagDirection } from "../types.js";
 import type { ToolContext } from "./context.js";
-import { safe } from "./context.js";
+import { ANN, safe } from "./context.js";
 import { int, pathArg } from "./schemas.js";
 
 const durationArg = z
@@ -67,6 +67,7 @@ export function registerAnimationTools(ctx: ToolContext): void {
     {
       description:
         "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on a frame with draw's frame.",
+      annotations: ANN.write,
       inputSchema: {
         path: pathArg,
         action: z.enum(["add", "duplicate", "delete", "move", "timing", "tag", "untag"]),
@@ -161,12 +162,13 @@ export function registerAnimationTools(ctx: ToolContext): void {
     "edit_layers",
     {
       description:
-        "Layers: add (empty, above layer), delete, rename, show, hide, move, merge (layer onto the one below; without layer, flatten all visible). Exports flatten visible layers.",
+        "Manage sprite layers in place: add, delete, rename, show, hide, move, or merge (onto the layer below, or flatten all visible when layer is omitted). Reversible with undo; errors on invalid layer index, duplicate name, or deleting the sole layer. Exports flatten visible layers; returns the updated layer summary.",
+      annotations: ANN.write,
       inputSchema: {
         path: pathArg,
-        action: z.enum(["add", "delete", "rename", "show", "hide", "move", "merge"]),
-        layer: int().min(0).optional(),
-        name: z.string().min(1).max(64).optional(),
+        action: z.enum(["add", "delete", "rename", "show", "hide", "move", "merge"]).describe("Layer operation"),
+        layer: int().min(0).optional().describe("Target layer index (0 = bottom)"),
+        name: z.string().min(1).max(64).optional().describe("Layer name (for add or rename)"),
         to: int().min(0).optional().describe("move: new index (0 = bottom)"),
       },
     },
@@ -263,12 +265,13 @@ export function registerAnimationTools(ctx: ToolContext): void {
     "preview_animation",
     {
       description:
-        "Look at an animation: every frame (or one tag's frames, in play order) side by side, the previous frame ghosted behind each. Optionally save a GIF.",
+        "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG plus frame summary; when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
-        tag: z.string().optional(),
-        scale: int().min(1).max(16).optional().default(4),
-        onionSkin: z.boolean().optional().default(true),
+        tag: z.string().optional().describe("Animation tag name to preview"),
+        scale: int().min(1).max(16).optional().default(4).describe("Integer zoom factor"),
+        onionSkin: z.boolean().optional().default(true).describe("Ghost previous frame behind each"),
         background: z.string().optional().describe('Hex colour or "checker" (default)'),
         gifPath: z.string().optional().describe("Also write an animated GIF here"),
       },

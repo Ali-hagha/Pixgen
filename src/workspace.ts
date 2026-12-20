@@ -335,6 +335,28 @@ export class Workspace {
     }
   }
 
+  /** Deletes a .pxdef.json sprite file and clears its undo/redo history. Cannot be undone. */
+  async deleteSprite(p: string): Promise<string> {
+    if (!/\.pxdef\.json$/i.test(p)) {
+      throw new Error(`Refusing to delete ${p}: delete_sprite only deletes .pxdef.json sprite files.`);
+    }
+    const abs = this.resolveWrite(p);
+    let stat: fsSync.Stats;
+    try {
+      stat = await fs.stat(abs);
+    } catch {
+      throw new Error(`No sprite at ${this.display(abs)}.`);
+    }
+    if (!stat.isFile()) {
+      throw new Error(`Refusing to delete ${this.display(abs)}: not a regular file.`);
+    }
+    await fs.unlink(abs);
+    this.history.delete(abs);
+    const file = this.historyFile(abs);
+    if (file) await fs.rm(file, { force: true });
+    return abs;
+  }
+
   async writeFile(p: string, data: Buffer | string): Promise<string> {
     const abs = this.resolveWrite(p);
     await fs.mkdir(path.dirname(abs), { recursive: true });
@@ -344,6 +366,12 @@ export class Workspace {
 }
 
 function readConfig(file: string): { root?: string; strictRoot?: boolean; allowAnyPath?: boolean } {
+  const stat = fsSync.statSync(file);
+  if (stat.size > MAX_JSON_FILE_BYTES) {
+    throw new Error(
+      `${file} is ${Math.ceil(stat.size / 1024)} KB; Pixgen reads JSON files up to ${MAX_JSON_FILE_BYTES / 1024} KB.`
+    );
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(fsSync.readFileSync(file, "utf8"));

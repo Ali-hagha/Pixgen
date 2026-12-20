@@ -14,7 +14,7 @@ import {
 import { exportTileset } from "../tileset-export.js";
 import type { TerrainType } from "../types.js";
 import type { ToolContext } from "./context.js";
-import { defaultName, safe, text } from "./context.js";
+import { ANN, defaultName, safe, text } from "./context.js";
 import { int, pathArg } from "./schemas.js";
 
 const PIECES = AUTOTILE_PIECES.map((p, i) => `${i} ${p}`).join(", ");
@@ -26,17 +26,18 @@ export function registerTilesetTools(ctx: ToolContext): void {
   server.registerTool(
     "create_tileset",
     {
-      description: `Create a tileset: a sprite that is a grid of columns x rows tiles. Draw a tile with draw's tile. For autotiles, draw five pieces in tiles 0..4 (${PIECES}), then run generate_autotile.`,
+      description: `Create a tileset sprite arranged as a columns x rows grid of tiles. Draw individual tiles with draw's tile option; for autotiles, draw pieces 0..4 (${PIECES}) and run generate_autotile. Won't overwrite an existing file unless overwrite is true.`,
+      annotations: ANN.write,
       inputSchema: {
         path: pathArg,
-        tileWidth: int().min(2).max(64),
-        tileHeight: int().min(2).max(64),
-        columns: int().min(1).max(64),
-        rows: int().min(1).max(64),
-        palettePreset: z.string().optional(),
-        paletteProfile: z.string().optional(),
-        palette: z.array(z.string()).optional(),
-        overwrite: z.boolean().optional().default(false),
+        tileWidth: int().min(2).max(64).describe("Width of one tile in pixels"),
+        tileHeight: int().min(2).max(64).describe("Height of one tile in pixels"),
+        columns: int().min(1).max(64).describe("Tiles per row"),
+        rows: int().min(1).max(64).describe("Number of tile rows"),
+        palettePreset: z.string().optional().describe("Built-in preset key"),
+        paletteProfile: z.string().optional().describe("Palette JSON file path"),
+        palette: z.array(z.string()).optional().describe("Hex colour list (index 0 transparent)"),
+        overwrite: z.boolean().optional().default(false).describe("Replace existing file"),
       },
     },
     safe(async (a) => {
@@ -61,6 +62,7 @@ export function registerTilesetTools(ctx: ToolContext): void {
     "generate_autotile",
     {
       description: `Build a full autotile set from tiles 0..4 of a tileset (${PIECES}): blob47 (corners and sides), edge16 (sides) or corner16 (corners). Writes a new tileset whose tiles know their neighbours.`,
+      annotations: ANN.write,
       inputSchema: {
         path: pathArg.describe("Tileset with the five pieces"),
         outPath: pathArg.describe("New tileset file to write"),
@@ -89,6 +91,7 @@ export function registerTilesetTools(ctx: ToolContext): void {
     {
       description:
         "Check tiles in use: a tile repeated 3x3 to show seams (any sprite works as one tile), or for an autotile set, a random map built from it.",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
         tile: int().min(0).optional().describe("Tile to repeat; omit on an autotile set to see a random map"),
@@ -133,6 +136,7 @@ export function registerTilesetTools(ctx: ToolContext): void {
     {
       description:
         "Export a tileset as <name>.png plus a Tiled .tsx, Godot 4 TileSet .tres or Defold .tilesource. Autotile sets carry their terrain (Tiled Wang set, Godot terrain).",
+      annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
         outputDir: z.string().min(1),

@@ -24,11 +24,7 @@ export const TOOL_GROUPS: ReadonlyArray<{ title: string; register: (ctx: ToolCon
   { title: "Export & Import", register: registerExportTools },
 ];
 
-/**
- * The --tools core profile: enough to draw, check, stack and export, for clients where a long tool list costs too much.
- * It covers every tool the server instructions mention, so they stay true.
- */
-export const CORE_TOOLS: ReadonlySet<string> = new Set([
+const ESSENTIAL_TOOLS = [
   "list_palettes",
   "create_palette",
   "create_sprite",
@@ -37,11 +33,53 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
   "lint_sprite",
   "clone_sprite",
   "undo",
-  "create_stack",
-  "preview_stack",
   "export_png",
   "export_spritesheet",
-]);
+] as const;
+
+const ANIMATION_TOOLS = [
+  "edit_frames",
+  "edit_layers",
+  "preview_animation",
+  "export_aseprite",
+  "import_aseprite",
+] as const;
+
+const TILESET_TOOLS = ["create_tileset", "generate_autotile", "preview_tiling", "export_tileset"] as const;
+
+/**
+ * The --tools core profile: enough to draw, check, stack and export, for clients where a long tool list costs too much.
+ * It covers every tool the server instructions mention, so they stay true.
+ */
+export const CORE_TOOLS: ReadonlySet<string> = new Set([...ESSENTIAL_TOOLS, "create_stack", "preview_stack"]);
+
+/** Named subsets selectable via --tools / PIXGEN_TOOLS (default: full). */
+export const TOOL_PRESETS: Readonly<Record<Exclude<ToolProfile, "full">, ReadonlySet<string>>> = {
+  core: CORE_TOOLS,
+  animation: new Set([...ESSENTIAL_TOOLS, ...ANIMATION_TOOLS]),
+  tileset: new Set([...ESSENTIAL_TOOLS.filter((t) => t !== "export_spritesheet"), ...TILESET_TOOLS]),
+  godot: new Set([
+    ...ESSENTIAL_TOOLS,
+    "export_to_godot",
+    "edit_frames",
+    "edit_layers",
+    "preview_animation",
+    "set_slice9",
+    ...TILESET_TOOLS,
+    "export_variants",
+  ]),
+  defold: new Set([
+    ...ESSENTIAL_TOOLS,
+    "export_to_defold",
+    "export_defold_atlas",
+    "edit_frames",
+    "edit_layers",
+    "preview_animation",
+    "set_slice9",
+    ...TILESET_TOOLS,
+    "export_variants",
+  ]),
+};
 
 /** The server as tool modules see it, registering only the tools in allow. */
 function withToolFilter(server: McpServer, allow: ReadonlySet<string>): McpServer {
@@ -63,7 +101,8 @@ export function createPixgenServer(
   opts: { tools?: ToolProfile } = {}
 ): McpServer {
   const server = new McpServer({ name: "pixgen", version: PIXGEN_VERSION }, { instructions: INSTRUCTIONS });
-  const tools = opts.tools === "core" ? withToolFilter(server, CORE_TOOLS) : server;
+  const allow = opts.tools && opts.tools !== "full" ? TOOL_PRESETS[opts.tools] : undefined;
+  const tools = allow ? withToolFilter(server, allow) : server;
   const ctx = createToolContext(tools, ws);
   for (const group of TOOL_GROUPS) group.register(ctx);
   registerPrompts(server);
