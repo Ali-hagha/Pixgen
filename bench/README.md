@@ -38,6 +38,28 @@ A task's score is the share of its checks that pass. Lint warnings are listed in
 | `<task>/workspace/` | The files the model made |
 | `<task>/transcript.json` | The whole conversation (image data left out) |
 
+## Judging art by eye
+
+The checks above can't tell good art from ugly art. For that, [`practice.json`](practice.json) has fixed art subjects: a
+`practice` set to work on, and a `held-out` set for checking that Pixgen improved in general (don't tune to it). Draw them
+with two versions of Pixgen, then compare the drawings blind:
+
+```bash
+npm run bench -- --set practice --passes 3 --repeats 3 --out bench/results/new   # billed, like any run
+npm run bench:compare -- sheet bench/results/old bench/results/new --out bench/results/sheet
+# Open bench/results/sheet/index.html, pick a winner per pair, and save picks.json into that folder
+npm run bench:compare -- score bench/results/sheet
+```
+
+- To draw with an older Pixgen, check that version out elsewhere, copy this `bench/` folder over its own, and run
+  `npm install` and the first command there.
+- `--passes` tells the model how often it may revise. Keep it, the model and the prompts the same on both sides;
+  otherwise the sheet measures those too (it warns when the runs' settings differ).
+- `bench:compare` makes no API calls. It also takes drawings made in an ordinary agent session: a folder with
+  `<subject>/art/...` or `<subject>.<n>/art/...`, or one workspace holding every subject at its own path.
+- `key.json` says which side is which. Don't open it before picking.
+- `score` takes several picks files (`score <dir> mine.json model.json`) and reports each reviewer separately.
+
 ## Adding a task
 
 Add an entry to `tasks.json` with an `id`, a `prompt` that names every path the checks need, and an `expect` block

@@ -73,6 +73,11 @@ function drawInto(png: PNG, canvas: CanvasState, ox: number, oy: number, o: Scal
 }
 
 export function renderScaled(canvas: CanvasState, o: ScaledOptions = {}): Buffer {
+  return PNG.sync.write(scaledImage(canvas, o));
+}
+
+/** renderScaled as pixels, for building larger images. */
+export function scaledImage(canvas: CanvasState, o: ScaledOptions = {}): PNG {
   const scale = o.scale ?? 1;
   if (!Number.isInteger(scale) || scale < 1 || scale > 32) {
     throw new Error(`scale must be an integer from 1 to 32, got ${scale}.`);
@@ -94,7 +99,7 @@ export function renderScaled(canvas: CanvasState, o: ScaledOptions = {}): Buffer
       }
     }
   }
-  return PNG.sync.write(png);
+  return png;
 }
 
 export interface SheetOptions {

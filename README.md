@@ -25,6 +25,13 @@ An MCP server for authoring indexed pixel art and exporting production-ready spr
 </p>
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/sheet.png" alt="A pixel-art eggplant, axe, frog, wizard and stone well" width="640">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/frog_idle.gif" alt="A pixel-art frog breathing and blinking" width="120">
+  <br>
+  <em>Sprites <a href="examples/draw-by-parts">drawn by parts</a>: each part is one lit, outlined step that can be changed later.</em>
+</p>
+
+<p align="center">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A 32x32 pixel-art adventurer walking across 8 frames" width="160">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of detailed 32x32 autotiled coastal grass islands in water" width="320">
   <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/ui-kit/options_screen.png" alt="A pixel-art options screen with checkboxes, a slider and buttons" width="288">
@@ -149,6 +156,7 @@ Clients that support MCP resources can attach Pixgen files to a conversation wit
   500 sprites; `node_modules`, `dist`, `build`, `coverage` and hidden folders are skipped.
 - `pixgen://palette/<key>`: a built-in palette (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`) with each colour's
   index and name.
+- `pixgen://reference/draw-steps`: the full JSON Schema of every step `draw` accepts.
 
 ### Undo history
 
@@ -169,9 +177,19 @@ Animated sprites give a strip of their frames (`hero.png`) and a GIF (`hero.gif`
 
 ## Animation, Tilesets & Engines
 
+- **Lit shapes.** `draw`'s `shape` step builds a ball, blob, polygon or tapered stroke, shades it with a ramp of your
+  colours and outlines its own edge, so an object can be built from overlapping parts lit from one direction.
+- **Shading and materials.** `clip` keeps any step inside the part just drawn, a rectangle or chosen colours. `shade`
+  darkens or lightens along a ramp for folds and shadows, and `texture` adds wood planks or a woven pattern without
+  losing the light underneath.
+- **Names and edits.** Steps can use the palette's colour and ramp names, such as `"ramp": "red"`. `draw` keeps the
+  steps behind each sprite in `<name>.recipe.json`, so an agent can change, move or remove one part by its `id` and
+  have the rest redrawn. If you edit the art by hand, Pixgen won't draw over your changes.
 - **Animation.** Frames live inside one sprite file. `edit_frames` adds, duplicates, moves and times frames and names
-  loops with tags (forward, reverse or pingpong); `draw`, `set_pixels` and `fill_rect` take a `frame`;
-  `preview_animation` shows a strip with onion skin and writes a GIF. Sprite sheets, Defold atlases and Godot
+  loops with tags (forward, reverse or pingpong); `draw`, `set_pixels` and `fill_rect` take a `frame`, and
+  one `draw` call can pose parts across several frames;
+  `preview_animation` shows a strip with onion skin, writes a GIF and points out slips such as
+  feet leaving the ground line. Sprite sheets, Defold atlases and Godot
   `SpriteFrames` get one animation per tag, with each frame's own duration.
 - **Layers.** `edit_layers` adds, hides, reorders and merges layers; previews and exports show the visible layers
   combined.
@@ -184,6 +202,9 @@ Animated sprites give a strip of their frames (`hero.png`) and a GIF (`hero.gif`
 - **Palettes.** `generate_ramp` makes hue-shifted shading ramps, `import_palette` reads GIMP, JASC, Lospec and Adobe
   swatch files, and `set_palette` with `match: "nearest"` moves a sprite onto a new palette. `lint_sprite` warns about
   colours too close to tell apart.
+- **Review.** `preview` with `review: true` shows a sprite at 1x to 3x, in greyscale, as a silhouette and on light and
+  dark; `against: "previous"` puts it next to the version before the last change. `lint_sprite` also hints at noise,
+  jagged edges, outline gaps, cut-off art and look-alike silhouettes.
 
 ## Documentation
 
@@ -296,6 +317,7 @@ Pixgen registers built-in workflow prompts clients can invoke directly:
 
 Every example is built entirely through Pixgen's MCP tools:
 
+- **[Draw by parts](examples/draw-by-parts)** — start here: an eggplant, axe, frog, wizard and stone well built from lit, outlined parts, and the frog breathing and blinking (`npm run example:draw-by-parts`).
 - **[RPG kit](examples/rpg-kit)** — 12 flat 16x16 icons (with colour-swapped potion variants), a 9-slice UI panel, contact sheet, and Aseprite-format spritesheet (`npm run example:rpg-kit`).
 - **[Police car](examples/police-car)** — 10-slice sprite stack at 32x32 (`npm run example:police-car`).
 - **[Sports car](examples/sports-car)** — 13-slice sprite stack at 64x64 with curved bodywork and rear wing (`npm run example:sports-car`).

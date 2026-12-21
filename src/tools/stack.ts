@@ -58,6 +58,8 @@ export function registerStackTools(ctx: ToolContext): void {
     },
     safe(async (a) => {
       const pal = await paletteFor(a);
+      const { palette, names, ramps } = pal;
+      const profile = names && ramps ? { name: "", palette, names, ramps } : undefined;
       const canvases: CanvasState[] = [];
       const files: string[] = [];
       const order: number[] = [];
@@ -89,7 +91,7 @@ export function registerStackTools(ctx: ToolContext): void {
             ? newCanvas(name, a.width, a.height, pal.palette, pal.profile)
             : { ...cloneCanvas(canvases[spec.from]!), name };
         try {
-          applySteps(canvas, steps, await loadBlitSources(steps));
+          applySteps(canvas, steps, { sources: await loadBlitSources(steps), profile });
         } catch (err) {
           throw new Error(`Slice ${n}: ${(err as Error).message}`);
         }

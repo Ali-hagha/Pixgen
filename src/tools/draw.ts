@@ -5,41 +5,34 @@ import { unionBounds } from "../doc.js";
 import { MAX_PIXELS_PER_STEP } from "../limits.js";
 import {
   cropToContent,
-  type DrawStep,
   flipCanvas,
+  LIGHTS,
   type ResizeAnchor,
-  rect,
   resizeCanvas,
   rotateCanvas,
   scaleCanvas,
-  setPixels,
 } from "../ops.js";
+import type { RecipeStep } from "../recipe.js";
 import { findSprites, MAX_LISTED_SPRITES } from "../resources.js";
 import { cloneCanvas, MAX_CANVAS_SIZE } from "../sprite.js";
-import type { CanvasState, PixelTuple } from "../types.js";
 import type { ToolContext } from "./context.js";
 import { ANN, defaultName, safe, text } from "./context.js";
-import { color, coord, frameArg, int, layerArg, pathArg, stepSchema } from "./schemas.js";
-
-/** Puts back every pixel outside the mask; returns how many changed pixels it put back. */
-function applyMask(c: CanvasState, before: number[][], mask: { rect?: number[]; colors?: number[] }): number {
-  const [mx, my, mw, mh] = mask.rect ?? [0, 0, c.width, c.height];
-  const allowed = mask.colors ? new Set(mask.colors) : undefined;
-  let kept = 0;
-  for (let y = 0; y < c.height; y++)
-    for (let x = 0; x < c.width; x++) {
-      const old = before[y]![x]!;
-      const inRect = x >= mx! && y >= my! && x < mx! + mw! && y < my! + mh!;
-      if ((inRect && (!allowed || allowed.has(old))) || c.pixels[y]![x] === old) continue;
-      c.pixels[y]![x] = old;
-      kept++;
-    }
-  return kept;
-}
+import {
+  color,
+  coord,
+  editsArg,
+  frameArg,
+  framesArg,
+  int,
+  layerArg,
+  offsetsArg,
+  pathArg,
+  stepsArg,
+} from "./schemas.js";
 
 /** Drawing and editing: set_pixels, fill_rect, draw, transform_sprite, resize_sprite, crop_sprite, clone_sprite, list_sprites, delete_sprite, undo, redo. */
 export function registerDrawTools(ctx: ToolContext): void {
-  const { server, ws, edit, editAll, loadBlitSources, applySteps, assertWritable } = ctx;
+  const { server, ws, editAll, drawCall, assertWritable } = ctx;
 
   server.registerTool(
     "set_pixels",
@@ -56,7 +49,13 @@ export function registerDrawTools(ctx: ToolContext): void {
         layer: layerArg,
       },
     },
-    safe(async (a) => edit(a.path, (c) => `Set ${setPixels(c, a.pixels as PixelTuple[])} pixel(s).`, a))
+    safe(async (a) =>
+      drawCall(
+        a.path,
+        { frame: a.frame, layer: a.layer, call: { steps: [{ op: "pixels", pixels: a.pixels }] } },
+        () => `Set ${a.pixels.length} pixel(s).`
+      )
+    )
   );
 
   server.registerTool(
@@ -71,50 +70,66 @@ export function registerDrawTools(ctx: ToolContext): void {
         y: coord().describe("Top edge Y coordinate"),
         width: coord().min(1).describe("Rectangle width in pixels"),
         height: coord().min(1).describe("Rectangle height in pixels"),
-        colorIndex: color().describe("Palette index (0 = transparent)"),
+        colorIndex: color().describe("Palette index (0 = transparent) or colour name"),
         frame: frameArg,
         layer: layerArg,
       },
     },
-    safe(async (a) => edit(a.path, (c) => `Filled ${rect(c, a.x, a.y, a.width, a.height, a.colorIndex)} pixel(s).`, a))
+    safe(async (a) => {
+      const { x, y, width, height, colorIndex } = a;
+      const steps = [{ op: "rect", x, y, width, height, color: colorIndex }];
+      return drawCall(
+        a.path,
+        { frame: a.frame, layer: a.layer, call: { steps } },
+        (done) => `Filled ${done[0]!.split(" ")[1]} pixel(s).`
+      );
+    })
   );
 
   server.registerTool(
     "draw",
     {
       description:
-        "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent). Shapes may extend past the canvas and are trimmed.",
+        "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent) or names from the sprite's palette. Shapes may extend past the canvas and are trimmed.",
       annotations: ANN.write,
       inputSchema: {
         path: pathArg,
-        steps: z.array(stepSchema).min(1).max(200),
+        steps: stepsArg.optional(),
+        edits: editsArg,
         frame: frameArg,
+        frames: framesArg,
+        offsets: offsetsArg,
         layer: layerArg,
-        tile: int().min(0).optional().describe("Tilesets: draw inside this tile, with (0, 0) at its top-left"),
+        light: z.enum(LIGHTS).optional().describe("Where shape steps are lit from (default top-left)"),
+        tile: int()
+          .min(0)
+          .optional()
+          .meta({ maximum: undefined })
+          .describe("Tilesets: draw inside this tile, with (0, 0) at its top-left"),
         mask: z
           .strictObject({
             rect: z
               .tuple([coord(), coord(), coord().min(1), coord().min(1)])
               .optional()
               .describe("[x, y, width, height]"),
-            colors: z.array(color()).min(1).optional().describe("Only pixels that had these colours"),
+            colors: z.array(color()).min(1).optional(),
           })
           .optional()
           .describe("Only change pixels inside the rect and/or of these colours"),
       },
     },
     safe(async (a) => {
-      const steps = a.steps as DrawStep[];
-      const sources = await loadBlitSources(steps);
-      return edit(
+      const { steps, light, tile, mask } = a;
+      if (!steps && !a.edits && !a.offsets) throw new Error("Give steps, edits or both.");
+      if (!steps && (light || mask || tile !== undefined)) {
+        throw new Error("light, mask and tile apply to new steps, not to edits. Saved steps keep the ones they had.");
+      }
+      const call = steps && { light, tile, mask, steps: steps as unknown as RecipeStep[] };
+      return drawCall(
         a.path,
-        (c) => {
-          const before = a.mask ? c.pixels.map((row) => [...row]) : undefined;
-          const done = applySteps(c, steps, sources);
-          const kept = before ? applyMask(c, before, a.mask!) : 0;
-          return `Applied ${steps.length} step(s): ${done.join(", ")} pixel(s)${kept ? `; mask kept ${kept} pixel(s) as they were` : ""}.`;
-        },
-        a
+        { frame: a.frame, frames: a.frames, layer: a.layer, offsets: a.offsets, edits: a.edits, call },
+        (done, kept) =>
+          `Applied ${done.length} step(s): ${done.join(", ")} pixel(s)${kept ? `; mask kept ${kept} pixel(s) as they were` : ""}.`
       );
     })
   );
@@ -236,7 +251,7 @@ export function registerDrawTools(ctx: ToolContext): void {
       const copy = cloneCanvas(srcCanvas);
       copy.name = (a.name ?? defaultName(a.dest)).trim();
       if (!copy.name) throw new Error("Sprite name must be a non-empty string.");
-      const savedAbs = await ws.saveSprite(a.dest, copy);
+      const savedAbs = await ws.saveSprite(a.dest, copy, { recipe: (await ws.loadRecipe(a.src)) ?? null });
       return text(
         `Cloned '${srcCanvas.name}' (${copy.width}x${copy.height}) from ${ws.display(ws.resolveRead(a.src))} to ${ws.display(savedAbs)} as '${copy.name}'.`
       );

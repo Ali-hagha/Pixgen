@@ -18,6 +18,9 @@ export const MAX_STEPS_PER_CALL = 2000;
 /** Pixels in a set_pixels list or a pixels step. */
 export const MAX_PIXELS_PER_STEP = 128 * 128;
 
+/** Points in one shape step, and widths along one stroke. */
+export const MAX_SHAPE_POINTS = 32;
+
 /** Items in list arguments such as export_variants variants or export_defold_atlas images. */
 export const MAX_LIST_ITEMS = 500;
 

@@ -4,7 +4,7 @@ import { readAseprite } from "../aseprite.js";
 import { forEachCel } from "../doc.js";
 import { MAX_PNG_FILE_BYTES } from "../limits.js";
 import { closeColorPairs } from "../ops/lint.js";
-import { getBuiltinPalette, listBuiltinPalettes, parsePaletteProfile } from "../palette.js";
+import { getBuiltinPalette, listBuiltinPalettes, parseHexColor, parsePaletteProfile } from "../palette.js";
 import {
   generateRamp,
   type ImportedColor,
@@ -17,8 +17,8 @@ import {
 import { cloneCanvas, MAX_CANVAS_SIZE, newCanvas, SYMBOLS, validateSlice9 } from "../sprite.js";
 import type { Slice9Insets } from "../types.js";
 import type { ToolContext } from "./context.js";
-import { ANN, defaultName, paletteLines, safe, text } from "./context.js";
-import { color, int, pathArg, slice9Schema } from "./schemas.js";
+import { ANN, defaultName, paletteLines, rampLines, safe, text } from "./context.js";
+import { int, paletteIndex, pathArg, slice9Schema } from "./schemas.js";
 
 /** Palettes and sprite setup: create_sprite, set_palette, list_palettes, create_palette, load_palette_profile, set_slice9. */
 export function registerPaletteTools(ctx: ToolContext): void {
@@ -56,10 +56,11 @@ export function registerPaletteTools(ctx: ToolContext): void {
         pal.profile,
         a.slice9 as Slice9Insets | undefined
       );
-      await ws.saveSprite(a.path, canvas);
+      await ws.saveSprite(a.path, canvas, { recipe: null });
       return text(
         `Created '${canvas.name}' (${canvas.width}x${canvas.height}) at ${ws.display(abs)} with ${canvas.palette.length} colours:\n` +
-          paletteLines(canvas, pal.names)
+          paletteLines(canvas, pal.names) +
+          rampLines(pal.ramps)
       );
     })
   );
@@ -77,7 +78,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
         colors: z.array(z.string()).min(2).optional(),
         match: z.enum(["index", "nearest"]).optional().default("index"),
         map: z
-          .record(z.string().regex(/^\d+$/, "keys are old palette indices"), color())
+          .record(z.string().regex(/^\d+$/, "keys are old palette indices"), paletteIndex())
           .optional()
           .describe("Old index -> new index, applied before match"),
       },
@@ -124,7 +125,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
           }
         Object.assign(c, next);
         if (!pal.profile) delete c.paletteProfile;
-        summary = paletteLines(next, pal.names);
+        summary = paletteLines(next, pal.names) + rampLines(pal.ramps);
       });
       const notes = [
         `Palette set (${pal.palette.length} colours)`,
@@ -156,7 +157,10 @@ export function registerPaletteTools(ctx: ToolContext): void {
       if (!a.addTo) return text(`Ramp from ${a.base}, dark to light:\n${lines.join("\n")}`);
       const abs = ws.resolveRead(a.addTo);
       const existing = await ws.loadPaletteProfile(a.addTo);
-      const raw = JSON.parse(await fs.readFile(abs, "utf8")) as { colors: Array<{ name: string; hex: string }> };
+      const raw = JSON.parse(await fs.readFile(abs, "utf8")) as {
+        colors: Array<{ name: string; hex: string }>;
+        ramps?: Record<string, string[]>;
+      };
       const have = new Set(existing.palette.map((h) => h.slice(0, 7)));
       const skipped: string[] = [];
       ramp.forEach((hex, i) => {
@@ -169,13 +173,17 @@ export function registerPaletteTools(ctx: ToolContext): void {
           `${ws.display(abs)} would have ${raw.colors.length} colours; a palette holds at most ${SYMBOLS.length - 1}.`
         );
       }
+      // Remember which colours form the ramp, under whatever names they have in the file
+      const members = ramp.map((hex) => raw.colors.find((c) => parseHexColor(c.hex).normalized.startsWith(hex))?.name);
+      const recorded = !Object.hasOwn(existing.ramps, prefix) && members.every((m) => m !== undefined);
+      if (recorded) raw.ramps = { ...raw.ramps, [prefix]: members as string[] };
       const content = `${JSON.stringify(raw, null, 2)}\n`;
       const p = parsePaletteProfile(content, ws.display(abs));
       await ws.writeFile(a.addTo, content);
       return text(
         `Added ${ramp.length - skipped.length} colour(s) to ${ws.display(abs)} (${p.palette.length} entries)${
           skipped.length ? `; skipped ${skipped.join(", ")} (colour or name already there)` : ""
-        }:\n${p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")}`
+        }:\n${p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")}${rampLines(p.ramps)}`
       );
     })
   );
@@ -253,7 +261,7 @@ export function registerPaletteTools(ctx: ToolContext): void {
       const blocks = presets.map(({ key, profile }) => {
         const header = `${key} — ${profile.name} (${profile.palette.length} entries, pass palettePreset: "${key}")`;
         const entries = profile.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${profile.names[i]}`);
-        return [header, ...entries].join("\n");
+        return [header, ...entries].join("\n") + rampLines(profile.ramps);
       });
       return text(blocks.join("\n\n"));
     })
@@ -277,6 +285,10 @@ export function registerPaletteTools(ctx: ToolContext): void {
           .min(1)
           .max(SYMBOLS.length - 1)
           .describe('Opaque, unique colours, e.g. [{"name": "outline", "hex": "#1A1C2C"}]'),
+        ramps: z
+          .record(z.string().min(1), z.array(z.string()))
+          .optional()
+          .describe('Colour names dark to light, for steps to use by name, e.g. {"red": ["dark_red", "red", "pink"]}'),
         overwrite: z
           .boolean()
           .optional()
@@ -286,12 +298,13 @@ export function registerPaletteTools(ctx: ToolContext): void {
     },
     safe(async (a) => {
       const abs = await assertWritable(a.path, a.overwrite);
-      const content = `${JSON.stringify({ name: a.name ?? defaultName(a.path), colors: a.colors }, null, 2)}\n`;
+      const content = `${JSON.stringify({ name: a.name ?? defaultName(a.path), colors: a.colors, ramps: a.ramps }, null, 2)}\n`;
       const p = parsePaletteProfile(content, "palette");
       await ws.writeFile(a.path, content);
       return text(
         `Created palette '${p.name}' at ${ws.display(abs)} (${p.palette.length} entries):\n` +
-          p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")
+          p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n") +
+          rampLines(p.ramps)
       );
     })
   );
@@ -325,7 +338,8 @@ export function registerPaletteTools(ctx: ToolContext): void {
       const label = a.palettePreset ? `preset:${a.palettePreset} (${p.name})` : `'${p.name}'`;
       return text(
         `Palette ${label} (${p.palette.length} entries):\n` +
-          p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n")
+          p.palette.map((hex, i) => `  ${SYMBOLS[i]} [${i}] ${hex} ${p.names[i]}`).join("\n") +
+          rampLines(p.ramps)
       );
     })
   );

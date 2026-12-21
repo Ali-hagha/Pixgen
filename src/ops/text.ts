@@ -177,7 +177,8 @@ export function drawText(
   return n;
 }
 
-const BAYER4 = [
+/** 4x4 ordered dither: each cell's place in the order pixels switch colour, 0..15. */
+export const BAYER4 = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],

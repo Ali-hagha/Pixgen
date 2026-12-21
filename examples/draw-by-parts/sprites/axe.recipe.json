@@ -1,0 +1,14 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"ab33c18712ce523e", "calls": [
+      { "steps": [
+        {"op":"shape","kind":"stroke","points":[[3,21],[18,4]],"ramp":["purple","red","orange"],"widths":[4,4],"form":"tube","outline":"black","id":"handle"},
+        {"op":"shape","kind":"stroke","points":[[3,21],[7,16.5]],"ramp":["dark_blue","blue"],"widths":[4,4],"outline":"black","id":"grip"},
+        {"op":"shape","kind":"polygon","points":[[11,8],[15,4],[18,7],[22,7],[22,13],[16,19],[15,13]],"ramp":["dark_gray","gray","light_gray"],"outline":"black","id":"head"},
+        {"op":"shape","kind":"stroke","points":[[21,8],[20.5,12.5],[16.5,17]],"ramp":["white"],"widths":[2,2,2],"id":"edge","clip":{"last":true}}
+      ] }
+    ] }
+  ]
+}

@@ -36,6 +36,13 @@ export async function writeSetup(task, root) {
   }
 }
 
+/** The sentence that holds both sides of a comparison to the same amount of revision. */
+export function passRule(passes) {
+  return passes === 1
+    ? "Draw it in one pass: finish the drawing once and don't revise it afterwards."
+    : `Work in at most ${passes} passes: finish a full drawing, then look at it and fix what is weakest, up to ${passes - 1} time(s).`;
+}
+
 async function readSprite(root, rel) {
   return parseSprite(await fs.readFile(path.join(root, rel), "utf8"), rel);
 }

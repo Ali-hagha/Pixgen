@@ -1,0 +1,25 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"3ff5c366a9473d76", "calls": [
+      { "steps": [
+        {"op":"shape","kind":"polygon","points":[[4,25],[35,25],[34,36],[29,38],[10,38],[5,36]],"ramp":["gray"],"outline":"black","id":"wall"},
+        {"op":"pixmap","x":5,"y":30,"rows":["....#.......#........#.......#","....#.......#........#.......#","##############################",".#.......#.......#.......#....",".#.......#.......#.......#....","##############################","....#.......#........#.......#","....#.......#........#.......#"],"key":{"#":"dark_gray"},"id":"mortar","clip":{"last":true}},
+        {"op":"shade","ramp":"gray","by":1,"id":"wall_light","clip":{"rect":[8,28,8,11],"colors":["gray"]}},
+        {"op":"shade","ramp":"gray","by":-1,"id":"wall_shadow","clip":{"rect":[31,28,5,11],"colors":["gray"]}},
+        {"op":"shape","kind":"ellipse","points":[[2,17],[37,30]],"ramp":["light_gray"],"outline":"black","id":"rim"},
+        {"op":"shade","ramp":"gray","by":1,"id":"rim_light","clip":{"last":true,"rect":[2,24,14,7],"colors":["light_gray"]}},
+        {"op":"shape","kind":"ellipse","points":[[8,19],[31,26]],"ramp":["black"],"outline":"black","id":"inside"},
+        {"op":"rect","x":19,"y":13,"width":1,"height":6,"color":"yellow","id":"rope"},
+        {"op":"shape","kind":"polygon","points":[[15,18],[24,18],[23,24],[16,24]],"ramp":["purple","red","orange"],"form":"tube","outline":"black","id":"bucket"},
+        {"op":"rect","x":16,"y":21,"width":8,"height":1,"color":"dark_gray","id":"hoop"},
+        {"op":"shape","kind":"polygon","points":[[5,12],[8,12],[8,23],[5,23]],"ramp":["purple","red","orange"],"form":"tube","outline":"black","id":"post_left"},
+        {"op":"shape","kind":"polygon","points":[[31,12],[34,12],[34,23],[31,23]],"ramp":["purple","red","orange"],"form":"tube","outline":"black","id":"post_right"},
+        {"op":"shape","kind":"polygon","points":[[8,2],[31,2],[38,13],[1,13]],"ramp":["red"],"outline":"black","id":"roof"},
+        {"op":"texture","pattern":"wood","ramp":["purple","red","orange"],"size":4,"id":"tiles","clip":{"last":true}},
+        {"op":"rect","x":9,"y":3,"width":22,"height":1,"color":"orange","id":"ridge"}
+      ] }
+    ] }
+  ]
+}

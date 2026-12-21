@@ -21,6 +21,7 @@ import {
   TAG_DIRECTIONS,
   tagSequence,
 } from "../doc.js";
+import { motionHints } from "../motion.js";
 import { cloneCanvas } from "../sprite.js";
 import type { CanvasState, TagDirection } from "../types.js";
 import type { ToolContext } from "./context.js";
@@ -66,7 +67,7 @@ export function registerAnimationTools(ctx: ToolContext): void {
     "edit_frames",
     {
       description:
-        "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on a frame with draw's frame.",
+        "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on frames with draw's frame or frames.",
       annotations: ANN.write,
       inputSchema: {
         path: pathArg,
@@ -265,7 +266,7 @@ export function registerAnimationTools(ctx: ToolContext): void {
     "preview_animation",
     {
       description:
-        "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG plus frame summary; when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
+        "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG, a frame summary and motion hints (loop jumps, feet off the ground line, parts that change size or colour); when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
       annotations: ANN.writeIdempotent,
       inputSchema: {
         path: pathArg,
@@ -291,12 +292,13 @@ export function registerAnimationTools(ctx: ToolContext): void {
         const abs = await ws.writeFile(a.gifPath, renderAnimationGif(c, order, { scale: a.scale, background: bg }));
         note = ` GIF written to ${ws.display(abs)}.`;
       }
+      const hints = motionHints(c, { tag: a.tag });
       return {
         content: [
           { type: "image" as const, data: png.toString("base64"), mimeType: "image/png" },
           {
             type: "text" as const,
-            text: `'${c.name}' ${c.width}x${c.height}, ${frameSummary(c)}. Showing frames ${order.join(", ")}.${note}`,
+            text: `'${c.name}' ${c.width}x${c.height}, ${frameSummary(c)}. Showing frames ${order.join(", ")}.${note}${hints.length ? `\nMotion hints (leave them if intended):\n${hints.map((h) => `  - ${h}`).join("\n")}` : ""}`,
           },
         ],
       };

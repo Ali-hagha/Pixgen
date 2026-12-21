@@ -1,0 +1,62 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"b8d6bce028655014", "calls": [
+      { "steps": [
+        {"op":"shape","id":"leg_left","kind":"ellipse","points":[[1,12],[8,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"leg_right","kind":"ellipse","points":[[15,12],[22,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"body","kind":"blob","points":[[11.5,6],[18,9],[19,15],[16,21],[7,21],[4,15],[5,9]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"belly","kind":"ellipse","points":[[7,14],[16,23]],"ramp":["light_green","yellow","yellow"],"clip":{"last":true}},
+        {"op":"shape","id":"eye_left","kind":"ellipse","points":[[3,2],[10,9]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"eye_right","kind":"ellipse","points":[[13,2],[20,9]],"ramp":"green","outline":"black"},
+        {"op":"pixmap","id":"eyes","x":5,"y":4,"rows":["oo##......##oo","oo##......##oo","oo##......##oo","oo##......##oo"],"key":{"o":"white","#":"black"}},
+        {"op":"pixmap","id":"mouth","x":7,"y":11,"rows":["#........#",".########."],"key":{"#":"black"}},
+        {"op":"shape","id":"foot_left","kind":"stroke","points":[[4,21],[8,21]],"ramp":"green","widths":[3,3],"outline":"black"},
+        {"op":"shape","id":"foot_right","kind":"stroke","points":[[15,21],[19,21]],"ramp":"green","widths":[3,3],"outline":"black"}
+      ] }
+    ] },
+    { "frame":1,"layer":0,"hash":"ff833185977eda09", "calls": [
+      { "steps": [
+        {"op":"shape","id":"leg_left","kind":"ellipse","points":[[1,12],[8,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"leg_right","kind":"ellipse","points":[[15,12],[22,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","kind":"blob","points":[[11.5,7],[18.5,10],[19.5,15],[16,21],[7,21],[3.5,15],[4.5,10]],"ramp":"green","outline":"black","id":"body"},
+        {"op":"shape","id":"belly","kind":"ellipse","points":[[7,14],[16,23]],"ramp":["light_green","yellow","yellow"],"clip":{"last":true}},
+        {"op":"shape","kind":"ellipse","points":[[3,3],[10,10]],"ramp":"green","outline":"black","id":"eye_left"},
+        {"op":"shape","kind":"ellipse","points":[[13,3],[20,10]],"ramp":"green","outline":"black","id":"eye_right"},
+        {"op":"pixmap","x":5,"y":5,"rows":["oo##......##oo","oo##......##oo","oo##......##oo","oo##......##oo"],"key":{"o":"white","#":"black"},"id":"eyes"},
+        {"op":"pixmap","x":7,"y":12,"rows":["#........#",".########."],"key":{"#":"black"},"id":"mouth"},
+        {"op":"shape","id":"foot_left","kind":"stroke","points":[[4,21],[8,21]],"ramp":"green","widths":[3,3],"outline":"black"},
+        {"op":"shape","id":"foot_right","kind":"stroke","points":[[15,21],[19,21]],"ramp":"green","widths":[3,3],"outline":"black"}
+      ] }
+    ] },
+    { "frame":2,"layer":0,"hash":"457a30708a8f3c34", "calls": [
+      { "steps": [
+        {"op":"shape","id":"leg_left","kind":"ellipse","points":[[1,12],[8,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"leg_right","kind":"ellipse","points":[[15,12],[22,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","kind":"blob","points":[[11.5,7],[18.5,10],[19.5,15],[16,21],[7,21],[3.5,15],[4.5,10]],"ramp":"green","outline":"black","id":"body"},
+        {"op":"shape","id":"belly","kind":"ellipse","points":[[7,14],[16,23]],"ramp":["light_green","yellow","yellow"],"clip":{"last":true}},
+        {"op":"shape","kind":"ellipse","points":[[3,3],[10,10]],"ramp":"green","outline":"black","id":"eye_left"},
+        {"op":"shape","kind":"ellipse","points":[[13,3],[20,10]],"ramp":"green","outline":"black","id":"eye_right"},
+        {"op":"pixmap","x":5,"y":5,"rows":["","","####......####"],"key":{"o":"white","#":"black"},"id":"eyes"},
+        {"op":"pixmap","x":7,"y":12,"rows":["#........#",".########."],"key":{"#":"black"},"id":"mouth"},
+        {"op":"shape","id":"foot_left","kind":"stroke","points":[[4,21],[8,21]],"ramp":"green","widths":[3,3],"outline":"black"},
+        {"op":"shape","id":"foot_right","kind":"stroke","points":[[15,21],[19,21]],"ramp":"green","widths":[3,3],"outline":"black"}
+      ] }
+    ] },
+    { "frame":3,"layer":0,"hash":"ff833185977eda09", "calls": [
+      { "steps": [
+        {"op":"shape","id":"leg_left","kind":"ellipse","points":[[1,12],[8,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","id":"leg_right","kind":"ellipse","points":[[15,12],[22,21]],"ramp":"green","outline":"black"},
+        {"op":"shape","kind":"blob","points":[[11.5,7],[18.5,10],[19.5,15],[16,21],[7,21],[3.5,15],[4.5,10]],"ramp":"green","outline":"black","id":"body"},
+        {"op":"shape","id":"belly","kind":"ellipse","points":[[7,14],[16,23]],"ramp":["light_green","yellow","yellow"],"clip":{"last":true}},
+        {"op":"shape","kind":"ellipse","points":[[3,3],[10,10]],"ramp":"green","outline":"black","id":"eye_left"},
+        {"op":"shape","kind":"ellipse","points":[[13,3],[20,10]],"ramp":"green","outline":"black","id":"eye_right"},
+        {"op":"pixmap","x":5,"y":5,"rows":["oo##......##oo","oo##......##oo","oo##......##oo","oo##......##oo"],"key":{"o":"white","#":"black"},"id":"eyes"},
+        {"op":"pixmap","x":7,"y":12,"rows":["#........#",".########."],"key":{"#":"black"},"id":"mouth"},
+        {"op":"shape","id":"foot_left","kind":"stroke","points":[[4,21],[8,21]],"ramp":"green","widths":[3,3],"outline":"black"},
+        {"op":"shape","id":"foot_right","kind":"stroke","points":[[15,21],[19,21]],"ramp":"green","widths":[3,3],"outline":"black"}
+      ] }
+    ] }
+  ]
+}

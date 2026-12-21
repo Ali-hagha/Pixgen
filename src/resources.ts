@@ -3,16 +3,19 @@ import * as path from "node:path";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { listBuiltinPalettes, type PaletteProfile } from "./palette.js";
 import { renderScaled } from "./render.js";
+import { stepJsonSchemas } from "./tools/schemas.js";
 import type { Workspace } from "./workspace.js";
 
 /**
  * MCP resources, so clients can browse without a tool call:
  *   pixgen://sprite/<path>    every .pxdef.json under the root: the sprite file plus a PNG preview
  *   pixgen://palette/<key>    the built-in palettes, in the palette-profile format
+ *   pixgen://reference/draw-steps    the full schema of every draw step (tools/list shortens some)
  */
 
 export const SPRITE_URI_PREFIX = "pixgen://sprite/";
 export const PALETTE_URI_PREFIX = "pixgen://palette/";
+export const DRAW_STEPS_URI = "pixgen://reference/draw-steps";
 
 /** Most sprites listed, and how deep to look, so a huge folder can't stall resources/list. */
 export const MAX_LISTED_SPRITES = 500;
@@ -51,7 +54,11 @@ const spriteUri = (rel: string) => SPRITE_URI_PREFIX + rel.split("/").map(encode
 
 function paletteJson(profile: PaletteProfile): string {
   const colors = profile.palette.slice(1).map((hex, i) => ({ name: profile.names[i + 1], hex }));
-  return `${JSON.stringify({ name: profile.name, colors }, null, 2)}\n`;
+  const ramps = Object.fromEntries(
+    Object.entries(profile.ramps).map(([name, list]) => [name, list.map((i) => profile.names[i])])
+  );
+  const file = { name: profile.name, colors, ...(Object.keys(ramps).length ? { ramps } : {}) };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 export function registerResources(server: McpServer, ws: Workspace): void {
@@ -67,6 +74,25 @@ export function registerResources(server: McpServer, ws: Workspace): void {
       async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: paletteJson(profile) }] })
     );
   }
+
+  server.registerResource(
+    "draw-steps",
+    DRAW_STEPS_URI,
+    {
+      title: "Draw steps",
+      description: "Full JSON Schema of every step the draw tool accepts.",
+      mimeType: "application/json",
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: "application/json",
+          text: `${JSON.stringify(Object.fromEntries(stepJsonSchemas()), null, 2)}\n`,
+        },
+      ],
+    })
+  );
 
   const base = ws.root ?? process.cwd();
   server.registerResource(

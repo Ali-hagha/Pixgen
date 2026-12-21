@@ -1,0 +1,20 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"b8d6bce028655014", "calls": [
+      { "steps": [
+        {"op":"shape","kind":"ellipse","points":[[1,12],[8,21]],"ramp":"green","outline":"black","id":"leg_left"},
+        {"op":"shape","kind":"ellipse","points":[[15,12],[22,21]],"ramp":"green","outline":"black","id":"leg_right"},
+        {"op":"shape","kind":"blob","points":[[11.5,6],[18,9],[19,15],[16,21],[7,21],[4,15],[5,9]],"ramp":"green","outline":"black","id":"body"},
+        {"op":"shape","kind":"ellipse","points":[[7,14],[16,23]],"ramp":["light_green","yellow","yellow"],"id":"belly","clip":{"last":true}},
+        {"op":"shape","kind":"ellipse","points":[[3,2],[10,9]],"ramp":"green","outline":"black","id":"eye_left"},
+        {"op":"shape","kind":"ellipse","points":[[13,2],[20,9]],"ramp":"green","outline":"black","id":"eye_right"},
+        {"op":"pixmap","x":5,"y":4,"rows":["oo##......##oo","oo##......##oo","oo##......##oo","oo##......##oo"],"key":{"o":"white","#":"black"},"id":"eyes"},
+        {"op":"pixmap","x":7,"y":11,"rows":["#........#",".########."],"key":{"#":"black"},"id":"mouth"},
+        {"op":"shape","kind":"stroke","points":[[4,21],[8,21]],"ramp":"green","widths":[3,3],"outline":"black","id":"foot_left"},
+        {"op":"shape","kind":"stroke","points":[[15,21],[19,21]],"ramp":"green","widths":[3,3],"outline":"black","id":"foot_right"}
+      ] }
+    ] }
+  ]
+}

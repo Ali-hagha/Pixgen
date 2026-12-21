@@ -19,7 +19,11 @@ import { HISTORY_DIR, Workspace } from "../dist/workspace.js";
  * Characters of tools/list. 27 tools were 42,991 before the Phase 4 audit and 27,173 after it; v2 added 13 more tools
  * (animation, layers, tilesets, palettes, Godot, Aseprite) for about 14,000. Glama Phase 1 added MCP annotations on
  * all tools (~4,400 chars, ~1,255 in core) plus richer C-tier docs (~2,700 chars), Phase 2 upgraded the 16 B-tier
- * tools (~4,200 chars, ~1,300 in core), and Phase 3 added list_sprites and delete_sprite (~1,370 chars). The core
+ * tools (~4,200 chars, ~1,300 in core), and Phase 3 added list_sprites and delete_sprite (~1,370 chars). Listing
+ * draw's rarer steps in one line each then freed about 2,600, of which the review view, comparisons and lint hints use
+ * 600, and draw's shape step and light about 1,300, and clip, shade, texture and
+ * turned blits about 340 after dropping additionalProperties from the listed steps. Colour names, ids, edits and recipes added about 1,200, paid for by listing
+ * six more steps in one line each, and drawing on several frames about 420. The core
  * profile, which most agents should use, has its own tighter budget.
  */
 const TOOLS_LIST_BUDGET = 55_000;

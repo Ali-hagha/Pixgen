@@ -10,6 +10,7 @@ import {
   PRESET_PREFIX,
   parsePaletteProfile,
 } from "./palette.js";
+import { isRecipe, recipePath } from "./recipe.js";
 import { parseSprite, serializeSprite } from "./sprite.js";
 import type { CanvasState } from "./types.js";
 
@@ -20,9 +21,15 @@ export const HISTORY_DIR = ".pixgen/history";
 /** A sprite's history file is trimmed (oldest first) to stay under this size. */
 const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 
+/** One earlier version: the sprite file's text, and its recipe's (null: it had none; undefined: not known). */
+interface Version {
+  sprite: string;
+  recipe?: string | null;
+}
+
 interface History {
-  undo: string[];
-  redo: string[];
+  undo: Version[];
+  redo: Version[];
 }
 
 /**
@@ -234,10 +241,22 @@ export class Workspace {
     const file = this.historyFile(abs);
     if (file) {
       try {
-        const raw = JSON.parse(await fs.readFile(file, "utf8")) as Partial<History>;
-        const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-        h.undo = strings(raw.undo).slice(-UNDO_DEPTH);
-        h.redo = strings(raw.redo).slice(-UNDO_DEPTH);
+        const raw = JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>;
+        // Recipes are a list of their own, so versions of Pixgen without recipes can still read the file
+        const versions = (sprites: unknown, recipes: unknown): Version[] => {
+          if (!Array.isArray(sprites)) return [];
+          const known = Array.isArray(recipes) && recipes.length === sprites.length ? recipes : [];
+          return sprites
+            .map((sprite: unknown, i): Version | undefined => {
+              if (typeof sprite !== "string") return undefined;
+              const recipe: unknown = known[i];
+              return typeof recipe === "string" || recipe === null ? { sprite, recipe } : { sprite };
+            })
+            .filter((v) => v !== undefined)
+            .slice(-UNDO_DEPTH);
+        };
+        h.undo = versions(raw.undo, raw.undoRecipes);
+        h.redo = versions(raw.redo, raw.redoRecipes);
       } catch {
         // No history yet, or an unreadable file: start empty
       }
@@ -247,7 +266,7 @@ export class Workspace {
   }
 
   private async storeHistory(abs: string, h: History): Promise<void> {
-    const size = () => [...h.undo, ...h.redo].reduce((n, v) => n + v.length, 0);
+    const size = () => [...h.undo, ...h.redo].reduce((n, v) => n + v.sprite.length + (v.recipe?.length ?? 0), 0);
     while (size() > MAX_HISTORY_BYTES && (h.undo.length > 1 || h.redo.length > 1)) {
       if (h.undo.length >= h.redo.length) h.undo.shift();
       else h.redo.shift();
@@ -261,11 +280,57 @@ export class Workspace {
     }
     await fs.mkdir(path.dirname(file), { recursive: true });
     const rel = path.relative(this.root!, abs).split(path.sep).join("/");
-    await fs.writeFile(file, JSON.stringify({ path: rel, undo: h.undo, redo: h.redo }));
+    const sprites = (list: Version[]) => list.map((v) => v.sprite);
+    // null stands for "none"; false for "not known"
+    const recipes = (list: Version[]) => list.map((v) => (v.recipe === undefined ? false : v.recipe));
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        path: rel,
+        undo: sprites(h.undo),
+        redo: sprites(h.redo),
+        undoRecipes: recipes(h.undo),
+        redoRecipes: recipes(h.redo),
+      })
+    );
   }
 
-  /** Writes the sprite; the version it replaces goes on the undo stack (unless keepHistory is false). */
-  async saveSprite(p: string, canvas: CanvasState, opts: { keepHistory?: boolean } = {}): Promise<string> {
+  /** Where a sprite's recipe goes, or undefined when that path is outside the root or holds some other file. */
+  private async recipeFile(sprite: string): Promise<{ abs: string; text: string | null } | undefined> {
+    try {
+      const abs = this.resolveWrite(recipePath(sprite));
+      const text = await fs.readFile(abs, "utf8").catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return null;
+        throw err;
+      });
+      return text === null || isRecipe(text) ? { abs, text } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** A sprite's recipe file: its text (null when there is none), or undefined when the path can't be used. */
+  async loadRecipe(p: string): Promise<string | null | undefined> {
+    return (await this.recipeFile(this.resolveRead(p)))?.text;
+  }
+
+  /** Writes a sprite's recipe, or removes it when text is null. Files that aren't recipes are left alone. */
+  private async storeRecipe(sprite: string, text: string | null): Promise<void> {
+    const file = await this.recipeFile(sprite);
+    if (!file || file.text === text) return;
+    if (text === null) await fs.rm(file.abs, { force: true });
+    else await fs.writeFile(file.abs, text, "utf8");
+  }
+
+  /**
+   * Writes the sprite; the version it replaces goes on the undo stack (unless keepHistory is false). recipe replaces
+   * its recipe file (null removes it); without it the file stays, and no longer matches if the pixels changed.
+   */
+  async saveSprite(
+    p: string,
+    canvas: CanvasState,
+    opts: { keepHistory?: boolean; recipe?: string | null } = {}
+  ): Promise<string> {
     const abs = this.resolveWrite(p);
     const next = serializeSprite(canvas);
     if (opts.keepHistory !== false) {
@@ -277,7 +342,7 @@ export class Workspace {
       }
       if (prev !== undefined && prev !== next) {
         const h = await this.loadHistory(abs);
-        h.undo.push(prev);
+        h.undo.push({ sprite: prev, recipe: (await this.recipeFile(abs))?.text });
         while (h.undo.length > UNDO_DEPTH) h.undo.shift();
         h.redo = [];
         await this.storeHistory(abs, h);
@@ -285,6 +350,7 @@ export class Workspace {
     }
     await fs.mkdir(path.dirname(abs), { recursive: true });
     await fs.writeFile(abs, next, "utf8");
+    if (opts.recipe !== undefined) await this.storeRecipe(abs, opts.recipe);
     return abs;
   }
 
@@ -318,12 +384,20 @@ export class Workspace {
     }
     const prev = from.pop()!;
     if (current !== undefined) {
-      to.push(current);
+      to.push({ sprite: current, recipe: (await this.recipeFile(abs))?.text });
       while (to.length > UNDO_DEPTH) to.shift();
     }
     await this.storeHistory(abs, h);
-    await fs.writeFile(abs, prev, "utf8");
+    await fs.writeFile(abs, prev.sprite, "utf8");
+    if (prev.recipe !== undefined) await this.storeRecipe(abs, prev.recipe);
     return from.length;
+  }
+
+  /** The version undo would restore, without restoring it; undefined when there is none. */
+  async previousSprite(p: string): Promise<CanvasState | undefined> {
+    const abs = this.resolveWrite(p);
+    const last = (await this.loadHistory(abs)).undo.at(-1);
+    return last === undefined ? undefined : parseSprite(last.sprite, `${this.display(abs)} (previous version)`);
   }
 
   /** Undo steps known for p (history already loaded this session). */
@@ -335,7 +409,7 @@ export class Workspace {
     }
   }
 
-  /** Deletes a .pxdef.json sprite file and clears its undo/redo history. Cannot be undone. */
+  /** Deletes a .pxdef.json sprite file, its recipe and its undo/redo history. Cannot be undone. */
   async deleteSprite(p: string): Promise<string> {
     if (!/\.pxdef\.json$/i.test(p)) {
       throw new Error(`Refusing to delete ${p}: delete_sprite only deletes .pxdef.json sprite files.`);
@@ -351,6 +425,7 @@ export class Workspace {
       throw new Error(`Refusing to delete ${this.display(abs)}: not a regular file.`);
     }
     await fs.unlink(abs);
+    await this.storeRecipe(abs, null);
     this.history.delete(abs);
     const file = this.historyFile(abs);
     if (file) await fs.rm(file, { force: true });

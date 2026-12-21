@@ -417,18 +417,20 @@ describe("Agent guidance and one-call stacks", () => {
     session(async ({ client }) => {
       const { tools } = await client.listTools();
       const steps = tools.find((t) => t.name === "draw").inputSchema.properties.steps.items;
-      const ops = (steps.oneOf ?? steps.anyOf).map((s) => s.properties.op.const);
+      const ops = (steps.oneOf ?? steps.anyOf).flatMap((s) => s.properties.op.enum ?? [s.properties.op.const]);
       assert.ok(ops.includes("ellipse"));
-      // Every snake_case name, plus shapes that never existed
+      // Every snake_case name, and polygon only as a kind of shape: there is no polygon step. Example steps are left
+      // out, since they hold ids and colour names; pixgen.test.mjs draws them.
       const known = new Set([...tools.map((t) => t.name), ...ops]);
       const texts = [client.getInstructions()];
       for (const p of (await client.listPrompts()).prompts) {
         texts.push((await client.getPrompt({ name: p.name, arguments: {} })).messages[0].content.text);
       }
       assert.match(texts[0], /create_stack/);
-      for (const t of texts) {
+      for (const full of texts) {
+        const t = full.replace(/^\[\{.*\}\]$/gm, "");
         for (const [name] of t.matchAll(/\b[a-z]+_[a-z0-9_]+\b/g)) assert.ok(known.has(name), `unknown name: ${name}`);
-        assert.doesNotMatch(t, /polygon/);
+        if (/polygon/.test(t)) assert.match(t, /`shape` step[^.]*`kind`[^.]*`polygon`/);
       }
     }));
 

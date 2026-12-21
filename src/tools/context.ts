@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   allFrames,
   celView,
+  checkFrame,
   commitCel,
   forEachCel,
   frameCount,
@@ -13,13 +14,33 @@ import {
   resolveTarget,
 } from "../doc.js";
 import { checkAgainstProfile, type SpritesheetInputSprite } from "../exporter.js";
-import { applyStep, type DrawStep } from "../ops.js";
-import { DEFAULT_PALETTE, getBuiltinPalette, PRESET_PREFIX } from "../palette.js";
+import { MAX_JSON_FILE_BYTES, MAX_STEPS_PER_CALL } from "../limits.js";
+import { applyStep, type DrawStep, type Light, mapColors, namedColors, usesNames } from "../ops.js";
+import { DEFAULT_PALETTE, getBuiltinPalette, type PaletteProfile, PRESET_PREFIX } from "../palette.js";
+import {
+  baseCanvas,
+  baseRows,
+  type CelRecipe,
+  celHash,
+  countSteps,
+  type DrawCall,
+  editCalls,
+  findCel,
+  moveCall,
+  parseRecipe,
+  RECIPE_FORMAT,
+  type Recipe,
+  type RecipeEdit,
+  type RecipeStep,
+  recipePath,
+  serializeRecipe,
+} from "../recipe.js";
 import { cloneCanvas, SYMBOLS } from "../sprite.js";
 import { findThinDetails, type StackOptions } from "../stack.js";
 import { extractTile, putTile } from "../tileset.js";
 import type { CanvasState } from "../types.js";
 import type { Workspace } from "../workspace.js";
+import { parseSteps } from "./schemas.js";
 
 export type ToolResult = {
   content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
@@ -68,6 +89,12 @@ export function paletteLines(c: CanvasState, names?: string[]): string {
     .join("\n");
 }
 
+/** The palette's named ramps for a tool reply, or nothing when it has none. */
+export function rampLines(ramps?: Record<string, number[]>): string {
+  const list = Object.entries(ramps ?? {}).map(([name, colors]) => `${name} [${colors.join(", ")}]`);
+  return list.length ? `\nRamps, dark to light: ${list.join(", ")}` : "";
+}
+
 export function defaultName(spritePath: string): string {
   return path
     .basename(spritePath)
@@ -79,43 +106,44 @@ export function angleList(angles: number[]): string {
   return angles.map((d) => `${Math.round(d * 10) / 10}°`).join(", ");
 }
 
+/** What draw, set_pixels and fill_rect ask for. */
+export interface DrawRequest {
+  frame?: number;
+  frames?: number[] | "all";
+  layer?: number;
+  /** [dx, dy] for each frame. */
+  offsets?: Array<[number, number]>;
+  edits?: RecipeEdit[];
+  call?: DrawCall;
+}
+
+/** A blit source: the image being drawn, as it was before the call. */
+const SELF = ".";
+
+/** Longest recipe Pixgen keeps, safely under the size of JSON file it reads. */
+const MAX_RECIPE_LENGTH = MAX_JSON_FILE_BYTES / 2;
+
+const byPlace = (a: CelRecipe, b: CelRecipe) => a.frame - b.frame || a.layer - b.layer;
+
+/** Puts back every pixel outside the mask; returns how many changed pixels it put back. */
+function applyMask(c: CanvasState, before: number[][], mask: { rect?: number[]; colors?: number[] }): number {
+  const [mx, my, mw, mh] = mask.rect ?? [0, 0, c.width, c.height];
+  const allowed = mask.colors ? new Set(mask.colors) : undefined;
+  let kept = 0;
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++) {
+      const old = before[y]![x]!;
+      const inRect = x >= mx! && y >= my! && x < mx! + mw! && y < my! + mh!;
+      if ((inRect && (!allowed || allowed.has(old))) || c.pixels[y]![x] === old) continue;
+      c.pixels[y]![x] = old;
+      kept++;
+    }
+  return kept;
+}
+
 /** Helpers the tool modules share. They close over the workspace, so each server gets its own. */
 export function createToolContext(server: McpServer, ws: Workspace) {
-  /**
-   * Loads a sprite, applies fn to one cel (frame and layer) of a copy, saves it (with undo), and reports. Nothing
-   * changes if fn throws. A sprite with several layers needs target.layer.
-   */
-  async function edit(
-    p: string,
-    edit: (c: CanvasState) => string,
-    target: { frame?: number; layer?: number; tile?: number } = {}
-  ): Promise<ToolResult> {
-    const work = cloneCanvas(await ws.loadSprite(p));
-    let where = target.tile !== undefined ? ` tile ${target.tile}` : "";
-    // With a tile, fn sees just that tile, with (0, 0) at its top-left corner
-    const fn =
-      target.tile === undefined
-        ? edit
-        : (c: CanvasState) => {
-            const t = extractTile(c, target.tile!);
-            const summary = edit(t);
-            putTile(c, target.tile!, t);
-            return summary;
-          };
-    if (!work.doc && target.frame === undefined && target.layer === undefined) {
-      const summary = fn(work);
-      return saved(p, work, where ? `${summary} (in${where})` : summary);
-    }
-    const [frame, layer] = resolveTarget(work, target);
-    const view = celView(work, frame, layer);
-    const summary = fn(view);
-    commitCel(work, frame, layer, view);
-    if (frameCount(work) > 1) where += ` frame ${frame}`;
-    if (layerCount(work) > 1) where += ` layer ${layer} (${work.doc!.layers[layer]!.name})`;
-    return saved(p, work, where ? `${summary} (in${where})` : summary);
-  }
-
-  /** Like edit, but fn runs on every frame and layer: for changes to the whole sprite such as resizing. */
+  /** Loads a sprite, runs fn on every frame and layer of a copy, saves it (with undo), and reports. Nothing changes if fn throws. */
   async function editAll(p: string, fn: (c: CanvasState) => string): Promise<ToolResult> {
     const work = cloneCanvas(await ws.loadSprite(p));
     const summary = forEachCel(work, fn);
@@ -128,23 +156,289 @@ export function createToolContext(server: McpServer, ws: Workspace) {
     return text(`${summary} Saved ${ws.display(abs)}.`);
   }
 
-  async function loadBlitSources(steps: DrawStep[]): Promise<Map<string, CanvasState>> {
-    const sources = new Map<string, CanvasState>();
+  /** The sprites blit steps copy from. "." is the image being drawn, which the caller has. */
+  async function loadBlitSources(
+    steps: ReadonlyArray<{ op: string; src?: unknown }>,
+    loaded = new Map<string, CanvasState>()
+  ): Promise<Map<string, CanvasState>> {
     for (const s of steps) {
-      if (s.op === "blit" && !sources.has(s.src)) sources.set(s.src, await ws.loadSprite(s.src));
+      if (s.op !== "blit" || typeof s.src !== "string" || s.src === SELF || loaded.has(s.src)) continue;
+      loaded.set(s.src, await ws.loadSprite(s.src));
     }
-    return sources;
+    return loaded;
   }
 
-  /** Applies every step to c, returning what each one did. c may be half-drawn if this throws. */
-  function applySteps(c: CanvasState, steps: DrawStep[], sources: Map<string, CanvasState>): string[] {
+  /**
+   * Applies every step to c, returning what each one did. c may be half-drawn if this throws. Names in the steps are
+   * looked up in profile; blits from "." copy c as it is now.
+   */
+  function applySteps(
+    c: CanvasState,
+    steps: DrawStep[],
+    opts: {
+      sources: Map<string, CanvasState>;
+      /** What "." means, when c is only part of it (a tile). */
+      self?: CanvasState;
+      light?: Light;
+      profile?: PaletteProfile;
+      label?: (index: number) => string;
+    }
+  ): string[] {
+    const memory = {};
+    const find = namedColors(c, opts.profile);
+    const sources = new Map(opts.sources);
+    if (steps.some((s) => s.op === "blit" && s.src === SELF)) sources.set(SELF, cloneCanvas(opts.self ?? c));
     return steps.map((s, i) => {
       try {
-        return `${s.op} ${applyStep(c, s, sources)}`;
+        return `${s.op} ${applyStep(c, mapColors(s, find), sources, opts.light, memory)}`;
       } catch (err) {
-        throw new Error(`Step ${i + 1} (${s.op}) failed, nothing was changed: ${(err as Error).message}`);
+        const label = opts.label?.(i) ?? `Step ${i + 1}`;
+        throw new Error(`${label} (${s.op}) failed, nothing was changed: ${(err as Error).message}`);
       }
     });
+  }
+
+  /** The palette file behind c, read only when one of the steps or masks names a colour. */
+  async function profileFor(c: CanvasState, named: Array<object | undefined>): Promise<PaletteProfile | undefined> {
+    if (!c.paletteProfile || !named.some((s) => s && usesNames(s))) return undefined;
+    return ws.loadPaletteProfile(c.paletteProfile);
+  }
+
+  /** Runs one draw call on an image; returns what each step did and how many pixels its mask kept. */
+  async function runCall(
+    c: CanvasState,
+    call: DrawCall,
+    sources: Map<string, CanvasState>,
+    label?: (index: number) => string
+  ): Promise<{ done: string[]; kept: number }> {
+    const steps = call.steps as unknown as DrawStep[];
+    await loadBlitSources(steps, sources);
+    const profile = await profileFor(c, [...steps, call.mask]);
+    const at = call.tile === undefined ? c : extractTile(c, call.tile);
+    const before = call.mask ? at.pixels.map((row) => [...row]) : undefined;
+    const mask = call.mask && mapColors(call.mask, namedColors(c, profile));
+    const done = applySteps(at, steps, { sources, self: c, light: call.light, profile, label });
+    const kept = before ? applyMask(at, before, mask as { rect?: number[]; colors?: number[] }) : 0;
+    if (call.tile !== undefined) putTile(c, call.tile, at);
+    return { done, kept };
+  }
+
+  /** Draws saved calls onto their base; undefined when the base no longer fits the sprite. */
+  async function replay(like: CanvasState, base: string[] | undefined, calls: DrawCall[]) {
+    const c = baseCanvas(like, base);
+    if (!c) return undefined;
+    const sources = new Map<string, CanvasState>();
+    let first = 1;
+    for (const call of calls) {
+      const from = first;
+      const label = (i: number) => `Saved step #${from + i}`;
+      const steps = parseSteps(call.steps, label) as unknown as RecipeStep[];
+      await runCall(c, { ...call, steps }, sources, label);
+      first += steps.length;
+    }
+    return c;
+  }
+
+  /** Which frames a draw call is for, in order. */
+  function targetFrames(c: CanvasState, { frame, frames, edits, offsets }: DrawRequest): number[] {
+    if (frame !== undefined && frames !== undefined) throw new Error("Give frame or frames, not both.");
+    const named = (edits ?? []).flatMap((e) => (e.frame === undefined ? [] : [e.frame]));
+    let list: number[];
+    if (frames === "all") list = Array.from({ length: frameCount(c) }, (_, i) => i);
+    else if (frames) list = frames;
+    else if (frame === undefined && named.length && named.length === edits!.length) list = [...new Set(named)];
+    else list = [frame ?? 0];
+    if (new Set(list).size < list.length) throw new Error("frames lists a frame twice.");
+    for (const f of [...list, ...named]) checkFrame(c, f);
+    const missing = named.find((f) => !list.includes(f));
+    if (missing !== undefined) {
+      throw new Error(
+        `An edit is for frame ${missing}, but this call draws on frame ${list.join(", ")}. Add it to frames.`
+      );
+    }
+    if (offsets && offsets.length !== list.length) {
+      throw new Error(`offsets needs one [dx, dy] per frame: ${list.length} frame(s), got ${offsets.length}.`);
+    }
+    return list;
+  }
+
+  /**
+   * Draws on one layer of one or more frames, keeping the sprite's recipe up to date: first the edits to saved steps,
+   * if any, then the new call. The recipe only counts while the pixels are the ones it made. If something else changed
+   * them, edits are refused, and a new call starts the recipe over from the art as it is. Nothing is saved unless every
+   * frame works.
+   */
+  async function drawCall(
+    p: string,
+    request: DrawRequest,
+    say: (done: string[], kept: number) => string
+  ): Promise<ToolResult> {
+    const work = cloneCanvas(await ws.loadSprite(p));
+    const frames = targetFrames(work, request);
+    const [, layer] = resolveTarget(work, { frame: frames[0], layer: request.layer });
+    const stored = await ws.loadRecipe(p);
+    const recipe = stored ? parseRecipe(stored) : undefined;
+    const saved = new Map(frames.map((f) => [f, findCel(recipe, f, layer, celHash(celView(work, f, layer)))]));
+    if (frames.length > 1) {
+      const count = frames.reduce(
+        (n, f) => n + (request.call?.steps.length ?? 0) + (request.edits ? countSteps(saved.get(f)?.calls ?? []) : 0),
+        0
+      );
+      if (count > MAX_STEPS_PER_CALL) {
+        throw new Error(
+          `That is ${count} steps over ${frames.length} frames; the limit is ${MAX_STEPS_PER_CALL} a call. Draw on fewer frames at a time.`
+        );
+      }
+    }
+
+    const drawn: CelRecipe[] = [];
+    const told = new Map<string, number[]>();
+    for (const [i, frame] of frames.entries()) {
+      const edits = request.edits?.filter((e) => e.frame === undefined || e.frame === frame);
+      const [dx, dy] = request.offsets?.[i] ?? [0, 0];
+      let call = request.call;
+      if (request.offsets && !call) call = dx || dy ? { steps: [{ op: "shift", dx, dy }] } : undefined;
+      else if (call && (dx || dy)) call = moveCall(call, dx, dy);
+      if (!call && !edits?.length) continue;
+      const cel = celView(work, frame, layer);
+      const lines: string[] = [];
+      try {
+        drawn.push(
+          await drawCel(
+            p,
+            { cel, frame, layer, recipe, own: saved.get(frame), alone: !work.doc },
+            edits,
+            call,
+            say,
+            lines
+          )
+        );
+      } catch (err) {
+        if (frames.length === 1) throw err;
+        throw new Error(`Frame ${frame}, so nothing was changed in any frame: ${(err as Error).message}`);
+      }
+      commitCel(work, frame, layer, cel);
+      const line = lines.join(" ");
+      told.set(line, [...(told.get(line) ?? []), frame]);
+    }
+    if (drawn.length === 0) throw new Error("Nothing to do: every offset is [0, 0].");
+
+    const others = (recipe?.cels ?? []).filter(
+      (r) =>
+        !drawn.some((d) => d.frame === r.frame && d.layer === r.layer) &&
+        r.frame < frameCount(work) &&
+        r.layer < layerCount(work)
+    );
+    const write = () =>
+      serializeRecipe({ format: RECIPE_FORMAT, version: 1, cels: [...others, ...drawn].sort(byPlace) });
+    let file = write();
+    const notes: string[] = [];
+    const tooLong = file.length > MAX_RECIPE_LENGTH;
+    if (tooLong || drawn.some((d) => countSteps(d.calls) > MAX_STEPS_PER_CALL)) {
+      for (const d of drawn) {
+        if (!tooLong && countSteps(d.calls) <= MAX_STEPS_PER_CALL) continue;
+        d.base = baseRows(celView(work, d.frame, d.layer));
+        d.calls = [];
+      }
+      file = write();
+      notes.push("There were too many steps to keep, so saved steps start over: edits can't reach the ones so far.");
+    }
+    if (stored === undefined)
+      notes.push(`Steps weren't saved: ${recipePath(p)} isn't a Pixgen recipe, so it was left alone.`);
+
+    let where = request.call?.tile === undefined ? "" : ` tile ${request.call.tile}`;
+    if (work.doc) {
+      if (frameCount(work) > 1 && frames.length === 1) where += ` frame ${frames[0]}`;
+      if (layerCount(work) > 1) where += ` layer ${layer} (${work.doc.layers[layer]!.name})`;
+    }
+    const said =
+      frames.length === 1
+        ? [...told.keys()].join("")
+        : [...told].map(([line, list]) => `Frame ${list.join(", ")}: ${line}`).join("\n");
+    const abs = await ws.saveSprite(p, work, { recipe: file.length > MAX_RECIPE_LENGTH ? null : file });
+    return text(`${[said, ...notes].join(" ")}${where ? ` (in${where})` : ""} Saved ${ws.display(abs)}.`);
+  }
+
+  /** Draws on one image and returns its new recipe. lines gets what to tell the agent. */
+  async function drawCel(
+    p: string,
+    at: {
+      cel: CanvasState;
+      frame: number;
+      layer: number;
+      recipe?: Recipe;
+      own?: CelRecipe;
+      /** The sprite has no other frames or layers, so a blit from its own file copies this image. */
+      alone: boolean;
+    },
+    edits: RecipeEdit[] | undefined,
+    call: DrawCall | undefined,
+    say: (done: string[], kept: number) => string,
+    lines: string[]
+  ): Promise<CelRecipe> {
+    const { cel, frame, layer, recipe } = at;
+    let saved = at.own;
+    if (edits?.length) saved = await redraw(p, cel, saved, edits, recipe !== undefined, lines);
+    if (call) {
+      const self = at.alone ? ws.resolveRead(p) : undefined;
+      const steps = call.steps.map((s) =>
+        self && s.op === "blit" && ws.resolveRead(String(s.src)) === self ? { ...s, src: SELF } : s
+      );
+      const base = saved ? saved.base : baseRows(cel);
+      const { done, kept } = await runCall(cel, { ...call, steps }, new Map());
+      lines.push(say(done, kept));
+      if (!saved && recipe?.cels.some((r) => r.frame === frame && r.layer === layer)) {
+        lines.push(
+          "Its saved steps start over from here, because the art was last changed some other way: edits only reach steps from this call on."
+        );
+      }
+      saved = { frame, layer, base, hash: "", calls: [...(saved?.calls ?? []), { ...call, steps }] };
+    }
+    return { ...saved!, frame, layer, hash: celHash(cel) };
+  }
+
+  /** Makes the edits and redraws cel from its recipe, once the recipe is known to give the art as it is. */
+  async function redraw(
+    p: string,
+    cel: CanvasState,
+    saved: CelRecipe | undefined,
+    edits: RecipeEdit[],
+    hasRecipe: boolean,
+    lines: string[]
+  ): Promise<CelRecipe> {
+    const instead = "Nothing was changed. Draw the change with steps instead";
+    if (!saved) {
+      throw new Error(
+        hasRecipe
+          ? `The saved steps of ${p} no longer match its pixels: the art was changed outside draw since, and redrawing would undo that. ${instead}, or undo that change first.`
+          : `${p} has no saved steps to edit. ${instead}.`
+      );
+    }
+    const same = (a: CanvasState, b: CanvasState) => celHash(a) === celHash(b);
+    let now: CanvasState | undefined;
+    let why = "";
+    try {
+      now = await replay(cel, saved.base, saved.calls);
+    } catch (err) {
+      why = ` (${(err as Error).message})`;
+    }
+    if (!now || !same(now, cel)) {
+      throw new Error(
+        `Redrawing the saved steps of ${p} no longer gives the same art${why}: a sprite they copy from, the palette or Pixgen has changed. ${instead}.`
+      );
+    }
+    const calls = editCalls(
+      saved.calls,
+      edits,
+      (step, label) => parseSteps([step], () => `Saved step ${label}`)[0] as unknown as RecipeStep
+    );
+    const next = (await replay(cel, saved.base, calls))!;
+    let changed = 0;
+    for (let y = 0; y < cel.height; y++)
+      for (let x = 0; x < cel.width; x++) if (next.pixels[y]![x] !== cel.pixels[y]![x]) changed++;
+    cel.pixels = next.pixels;
+    lines.push(`Redrew ${countSteps(calls)} saved step(s) with ${edits.length} edit(s): ${changed} pixel(s) changed.`);
+    return { ...saved, calls };
   }
 
   async function paletteFor(args: { palette?: string[]; paletteProfile?: string; palettePreset?: string }) {
@@ -161,14 +455,15 @@ export function createToolContext(server: McpServer, ws: Workspace) {
       return {
         palette: profile.palette,
         names: profile.names,
+        ramps: profile.ramps,
         profile: `${PRESET_PREFIX}${args.palettePreset}`,
       };
     }
     if (args.paletteProfile) {
       const profile = await ws.loadPaletteProfile(args.paletteProfile);
-      return { palette: profile.palette, names: profile.names, profile: args.paletteProfile };
+      return { palette: profile.palette, names: profile.names, ramps: profile.ramps, profile: args.paletteProfile };
     }
-    return { palette: args.palette ?? DEFAULT_PALETTE, names: undefined, profile: undefined };
+    return { palette: args.palette ?? DEFAULT_PALETTE, names: undefined, ramps: undefined, profile: undefined };
   }
 
   async function assertWritable(p: string, overwrite: boolean): Promise<string> {
@@ -282,11 +577,11 @@ export function createToolContext(server: McpServer, ws: Workspace) {
   return {
     server,
     ws,
-    edit,
     editAll,
     saved,
     loadBlitSources,
     applySteps,
+    drawCall,
     paletteFor,
     assertWritable,
     loadForExport,

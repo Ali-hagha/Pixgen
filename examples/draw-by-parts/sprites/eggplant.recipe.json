@@ -1,0 +1,17 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"82522f843e0720c0", "calls": [
+      { "steps": [
+        {"op":"shape","kind":"blob","points":[[15,6],[19,9],[17.5,15],[12.5,20.5],[6,20.5],[3,16],[5.5,11.5],[10.5,8.5]],"ramp":["dark_blue","purple","purple"],"outline":"black","id":"body"},
+        {"op":"shape","kind":"stroke","points":[[10,11],[7,13.5],[6,16]],"ramp":["red"],"widths":[1,2,1],"id":"shine"},
+        {"op":"pixels","pixels":[[7,13,"orange"],[8,12,"orange"]],"id":"shine"},
+        {"op":"shape","kind":"stroke","points":[[17,6],[18,3],[20.5,2]],"ramp":"green","widths":[3,3,3],"outline":"black","id":"stem"},
+        {"op":"shape","kind":"stroke","points":[[17,6],[20,8],[20.5,12]],"ramp":"green","widths":[4,4,2],"outline":"black","id":"leaf_back"},
+        {"op":"shape","kind":"stroke","points":[[17,6],[13,6],[9.5,9]],"ramp":"green","widths":[4,4,2],"outline":"black","id":"leaf_left"},
+        {"op":"shape","kind":"stroke","points":[[16.5,6],[15.5,9.5],[14.5,13]],"ramp":"green","widths":[5,4,2],"outline":"black","id":"leaf_front"}
+      ] }
+    ] }
+  ]
+}

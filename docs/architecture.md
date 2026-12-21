@@ -39,9 +39,10 @@ MCP client ──stdio──▶ index.ts ──▶ server.ts (McpServer, --tools
 3. **The handler.** Each handler is wrapped in `safe()`, which turns any thrown `Error` into a tool result with
    `isError: true` and the message. Errors are written for the agent: they name the field, the valid range and the
    tool that helps (for example, "get_ascii_preview lists the colours").
-4. **Editing.** Tools that change a sprite go through `edit` (one frame, layer or tile) or `editAll` (every frame and
-   layer, for resizing, palette changes and transforms) in `tools/context.ts`. Both load the file, work on a deep copy
-   and save only if the operation finished, so a failing step leaves the file untouched.
+4. **Editing.** Tools that change a sprite go through `drawCall` (drawing on one frame, layer or tile) or `editAll`
+   (every frame and layer, for resizing and transforms) in `tools/context.ts`. Both load the file, work on a deep copy
+   and save only if the operation finished, so a failing step leaves the file untouched. `drawCall` also looks up colour
+   names and keeps the sprite's recipe: the steps it saves are replayed when `draw` gets `edits` (`recipe.ts`).
 5. **Saving.** `Workspace.saveSprite` serialises the sprite and pushes the version it replaces onto the undo stack.
 6. **The result.** Text for the agent, plus an image (base64 PNG) for previews.
 
@@ -84,12 +85,15 @@ The stacks are kept in memory and mirrored to `.pixgen/history/<hash of the path
 survive restarts. A history file is trimmed oldest first if it grows past 8 MB. Sprites outside the root (with
 `allowAnyPath`) keep their history in memory only, as does a `Workspace` created with `persistHistory: false`.
 
+Each entry also holds the sprite's recipe file as it was, so the saved steps go back and forth with the pixels.
+
 Whole files are simple and robust: undo can never produce a file that didn't exist before, and sprites are small
 (1 MB at most).
 
 ## Rendering and export
 
 - `render.ts`: scaled previews with a checkerboard, pixel grid, greyscale check and 9-slice guides; contact sheets.
+- `review.ts`: `preview`'s review view (every size, greyscale, silhouette, light and dark) and before/after comparisons.
 - `animation.ts`: onion-skinned frame strips and GIFs with per-frame delays, using the encoder in `gif.ts`.
 - `stack.ts`: sprite stacks drawn at any angle, turntables and turning GIFs.
 - `packer.ts`: grid and shelf packing with edge extrusion for spritesheets.

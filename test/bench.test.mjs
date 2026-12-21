@@ -12,11 +12,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PNG } from "pngjs";
 
+import { buildSheet, findDrawings, preference, scorePicks, scoreReport } from "../bench/blind.mjs";
 import { checkTask, contactSheet, writeSetup } from "../bench/checks.mjs";
+import { listBuiltinPalettes } from "../dist/palette.js";
 import { createPixgenServer } from "../dist/server.js";
 import { Workspace } from "../dist/workspace.js";
 
 const { tasks } = JSON.parse(await fs.readFile(new URL("../bench/tasks.json", import.meta.url), "utf8"));
+const { tasks: subjects } = JSON.parse(await fs.readFile(new URL("../bench/practice.json", import.meta.url), "utf8"));
 const task = (id) => tasks.find((t) => t.id === id);
 
 async function workspace(run) {
@@ -147,4 +150,120 @@ describe("Benchmark checks", () => {
     assert.equal(sheet.width, 2 * 12 + 2);
     assert.equal(sheet.height, 2 * 12 + 2);
   });
+});
+
+describe("Art subjects", () => {
+  it("have unique ids and art paths, and prompts that name the path, size and palette they are checked for", () => {
+    const palettes = new Set(listBuiltinPalettes().map((p) => p.key));
+    for (const key of [(t) => t.id, (t) => t.art.path]) assert.equal(new Set(subjects.map(key)).size, subjects.length);
+    assert.equal(subjects.filter((t) => t.set === "practice").length, 18);
+    assert.equal(subjects.filter((t) => t.set === "held-out").length, 6);
+    for (const t of subjects) {
+      assert.match(t.id, /^[a-z-]+$/);
+      assert.ok(t.prompt.includes(t.art.path), t.id);
+      const spec = t.expect.stack ?? t.expect.sprites[0];
+      assert.ok(t.prompt.includes(`${spec.width}x${spec.height}`), t.id);
+      assert.ok(palettes.has(t.prompt.match(/Use the (\w+) palette/)?.[1]), t.id);
+      if (spec.palette) assert.ok(t.prompt.includes(`Use the ${spec.palette} palette`), t.id);
+    }
+  });
+});
+
+describe("Blind comparison", () => {
+  const pick = (ids) => subjects.filter((t) => ids.includes(t.id));
+
+  /** Draws the coin (twice), walk and barrel with a given colour, in the benchmark's folder layout. */
+  async function drawings(root, call, folder, color) {
+    const steps = [{ op: "rect", x: 2, y: 2, width: 8, height: 8, color }];
+    for (const n of [1, 2]) {
+      const p = `${folder}/coin.${n}/workspace/art/coin.pxdef.json`;
+      await call("create_sprite", { path: p, width: 12, height: 12, palettePreset: "sweetie16" });
+      await call("draw", { path: p, steps });
+      const result = { turns: color, toolCalls: 3, toolErrors: 0, outputTokens: 100, tools: { draw: 1 } };
+      await fs.writeFile(path.join(root, folder, `coin.${n}`, "result.json"), JSON.stringify(result));
+    }
+    const walk = `${folder}/walk/workspace/art/walk.pxdef.json`;
+    await call("create_sprite", { path: walk, width: 16, height: 24, palettePreset: "pico8" });
+    await call("draw", { path: walk, steps });
+    await call("edit_frames", { path: walk, action: "duplicate", count: 3 });
+    await call("create_stack", {
+      dir: `${folder}/barrel/stacks/barrel`,
+      palettePreset: "pico8",
+      width: 16,
+      height: 16,
+      slices: [{ steps, repeat: 4 }],
+    });
+  }
+
+  it("pairs drawings, hides which side is which, and scores the picks", () =>
+    workspace(async ({ root, call }) => {
+      await drawings(root, call, "old", 3);
+      await drawings(root, call, "new", 5);
+      await call("create_sprite", { path: "new/coin.3/art/coin.pxdef.json", width: 12, height: 12 });
+      await fs.writeFile(path.join(root, "old/results.json"), JSON.stringify({ model: "m", passes: 1 }));
+      await fs.writeFile(path.join(root, "new/results.json"), JSON.stringify({ model: "m", passes: 3 }));
+      const [oldDir, newDir, outDir] = ["old", "new", "sheet"].map((d) => path.join(root, d));
+      const args = { tasks: pick(["coin", "walk", "barrel", "hen"]), oldDir, newDir, seed: 7 };
+      const key = await buildSheet({ ...args, outDir });
+      assert.deepEqual(key.pairs.map((p) => p.task).sort(), ["barrel", "coin", "coin", "walk"]);
+      assert.deepEqual(key.skipped, ["coin: 2 old and 3 new drawing(s), 2 paired"]);
+      assert.deepEqual(key.notes, ["passes differs: old 1, new 3"]);
+      await assert.rejects(buildSheet({ ...args, outDir }), /already holds a sheet/);
+      const again = await buildSheet({ ...args, outDir: path.join(root, "again") });
+      assert.deepEqual(again.pairs, key.pairs, "the same seed gives the same shuffle");
+
+      const html = await fs.readFile(path.join(outDir, "index.html"), "utf8");
+      assert.doesNotMatch(html, /newIs|workspace|\bold\b/, "the page doesn't give the sides away");
+      for (const [src] of html.matchAll(/images\/[\w.-]+/g))
+        assert.ok((await fs.stat(path.join(outDir, src))).size > 0);
+      const walk = key.pairs.find((p) => p.task === "walk").pair;
+      assert.ok(html.includes(`images/0${walk}-A.gif`) && html.includes(`images/0${walk}-A-1x.gif`));
+
+      const other = { A: "B", B: "A" };
+      const side = {
+        barrel: (p) => p.newIs,
+        walk: () => "tie",
+        coin: (p) => (p.drawing === 1 ? p.newIs : other[p.newIs]),
+      };
+      const picks = {
+        sheet: key.id,
+        reviewer: "Tester",
+        picks: key.pairs.map((p) => ({ pair: p.pair, pick: side[p.task](p), reason: "form" })),
+      };
+      const score = scorePicks(key, picks);
+      assert.deepEqual([score.wins, score.losses, score.ties, score.unpicked], [2, 1, 1, 0]);
+      assert.equal(preference(score), "67%");
+      assert.deepEqual(score.lossReasons, { form: 1 });
+      const report = scoreReport(key, [picks]);
+      assert.match(report, /Picks by Tester/);
+      assert.match(report, /\| \*\*All\*\* \| 2 \/ 1 \/ 1 \| 67% \|/);
+      assert.match(report, /coin \(drawing 2\): form/);
+      assert.match(report, /\| Turns \| 3 \| 5 \|/);
+
+      assert.equal(scorePicks(key, { ...picks, picks: [] }).unpicked, 4);
+      assert.throws(() => scorePicks(key, { ...picks, sheet: "x" }), /for sheet x/);
+      const bad = [
+        { pair: 9, pick: "A" },
+        { pair: 1, pick: "C" },
+        { pair: 1, pick: "A", reason: "vibes" },
+      ];
+      assert.throws(
+        () => scorePicks(key, { ...picks, picks: bad }),
+        /no pair 9; pair 1: pick must be A, B or tie; pair 1 is picked twice; pair 1: unknown reason "vibes"/
+      );
+
+      const compare = fileURLToPath(new URL("../bench/compare.mjs", import.meta.url));
+      await fs.writeFile(path.join(outDir, "picks.json"), JSON.stringify(picks));
+      const { stdout } = await promisify(execFile)(process.execPath, [compare, "score", outDir]);
+      assert.match(stdout, /67%/);
+    }));
+
+  it("finds drawings made in one plain workspace", () =>
+    workspace(async ({ root, call }) => {
+      await call("create_sprite", { path: "art/coin.pxdef.json", width: 12, height: 12 });
+      assert.equal((await findDrawings(root, pick(["coin"])[0])).length, 1);
+      assert.equal((await findDrawings(root, pick(["hen"])[0])).length, 0);
+      const outDir = path.join(root, "sheet");
+      await assert.rejects(buildSheet({ tasks: pick(["hen"]), oldDir: root, newDir: root, outDir }), /No subject/);
+    }));
 });

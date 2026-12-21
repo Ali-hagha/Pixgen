@@ -207,7 +207,10 @@ export function cropToContent(
   return { oldWidth, oldHeight, minX: bounds.minX, minY: bounds.minY, width, height };
 }
 
-/** Copies pixels from src canvas (sub-region sx, sy, sw, sh) onto dest at (destX, destY). */
+/**
+ * Copies pixels from src canvas (sub-region sx, sy, sw, sh) onto dest. The region is flipped first, then turned
+ * clockwise, and (destX, destY) is where the top-left corner of the result goes.
+ */
 export function blitCanvas(
   dest: CanvasState,
   src: CanvasState,
@@ -218,7 +221,9 @@ export function blitCanvas(
   sw?: number,
   sh?: number,
   skipZero = true,
-  mapColors: "index" | "nearest" = "index"
+  mapColors: "index" | "nearest" = "index",
+  flip?: "h" | "v",
+  rotate: 0 | 90 | 180 | 270 = 0
 ): number {
   const copyW = sw ?? src.width - sx;
   const copyH = sh ?? src.height - sy;
@@ -243,6 +248,16 @@ export function blitCanvas(
     return destIndex;
   };
 
+  // Where a pixel of the region lands, counted from the result's top-left corner
+  const place = (col: number, row: number): [number, number] => {
+    const x = flip === "h" ? copyW - 1 - col : col;
+    const y = flip === "v" ? copyH - 1 - row : row;
+    if (rotate === 90) return [copyH - 1 - y, x];
+    if (rotate === 180) return [copyW - 1 - x, copyH - 1 - y];
+    if (rotate === 270) return [y, copyW - 1 - x];
+    return [x, y];
+  };
+
   let n = 0;
   // Only rows and columns that exist in the source can copy anything
   const [row0, row1] = [Math.max(0, -sy), Math.min(copyH, src.height - sy)];
@@ -255,7 +270,8 @@ export function blitCanvas(
       if (srcX < 0 || srcX >= src.width) continue;
       const ci = src.pixels[srcY]![srcX]!;
       if (skipZero && ci === 0) continue;
-      n += plot(dest, destX + col, destY + row, resolveIndex(ci));
+      const [dx, dy] = place(col, row);
+      n += plot(dest, destX + dx, destY + dy, resolveIndex(ci));
     }
   }
   return n;

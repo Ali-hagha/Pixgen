@@ -16,7 +16,7 @@ import { MAX_LIST_ITEMS, MAX_PNG_FILE_BYTES } from "../limits.js";
 import { frameSummary } from "./animation.js";
 import type { ToolContext } from "./context.js";
 import { ANN, defaultName, safe, text } from "./context.js";
-import { color, frameArg, imageSide, int, pathArg } from "./schemas.js";
+import { frameArg, imageSide, int, paletteIndex, pathArg } from "./schemas.js";
 
 /** Exports and PNG import: export_png, export_to_defold, export_spritesheet, export_defold_atlas, export_variants, import_png. */
 export function registerExportTools(ctx: ToolContext): void {
@@ -320,7 +320,7 @@ export function registerExportTools(ctx: ToolContext): void {
             z.object({
               name: z.string().min(1).describe("Variant output filename without extension"),
               replaceMap: z
-                .record(z.string(), color())
+                .record(z.string(), paletteIndex())
                 .describe("Source palette index (as string key) -> target palette index; applied atomically"),
               sourceDir: z
                 .string()

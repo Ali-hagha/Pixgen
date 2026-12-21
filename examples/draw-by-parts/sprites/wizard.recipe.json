@@ -1,0 +1,23 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"ddf3992588ead8a0", "calls": [
+      { "steps": [
+        {"op":"shape","kind":"stroke","points":[[20,10],[20,28]],"ramp":["orange"],"widths":[3,3],"outline":"black","id":"staff"},
+        {"op":"shape","kind":"ellipse","points":[[17,5],[23,11]],"ramp":"gold","outline":"black","id":"orb"},
+        {"op":"shape","kind":"polygon","points":[[8,15],[14,15],[17,29],[4,29]],"ramp":"blue","form":"tube","outline":"black","id":"robe"},
+        {"op":"shade","ramp":"blue","by":-1,"kind":"stroke","points":[[9,21],[7,29]],"widths":[1,2],"id":"folds","clip":{"last":true}},
+        {"op":"shade","ramp":"blue","by":-1,"kind":"stroke","points":[[13,21],[14,29]],"widths":[1,2],"id":"folds","clip":{"last":true}},
+        {"op":"shape","kind":"stroke","points":[[14,17],[18,20]],"ramp":"blue","widths":[3,5],"outline":"black","id":"arm_right"},
+        {"op":"shape","kind":"ellipse","points":[[18,18],[21,21]],"ramp":["orange","yellow"],"outline":"black","id":"hand"},
+        {"op":"shape","kind":"stroke","points":[[8,17],[5,22]],"ramp":"blue","widths":[3,5],"outline":"black","id":"arm_left"},
+        {"op":"shape","kind":"ellipse","points":[[6,8],[16,17]],"ramp":["orange","yellow"],"outline":"black","id":"face"},
+        {"op":"shape","kind":"blob","points":[[6,13],[11,14],[16,13],[15,19],[11,25],[7,19]],"ramp":["light_gray","white","white"],"outline":"black","id":"beard"},
+        {"op":"pixels","pixels":[[9,12,"black"],[13,12,"black"]],"id":"eyes"},
+        {"op":"shape","kind":"polygon","points":[[4,10],[8,5],[13,1],[16,3],[14,6],[18,10]],"ramp":"blue","outline":"black","id":"hat"},
+        {"op":"shape","kind":"stroke","points":[[3,10],[11,9],[19,10]],"ramp":"blue","widths":[2,3,2],"outline":"black","id":"brim"}
+      ] }
+    ] }
+  ]
+}

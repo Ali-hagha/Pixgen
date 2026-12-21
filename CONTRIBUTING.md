@@ -29,8 +29,10 @@ npm test
 - `src/palette.ts` — Hex validation, built-in starter palette presets, and palette profiles
 - `src/palette-tools.ts` — Shading ramps, palette file parsers (`.gpl`, `.pal`, `.hex`, Adobe `.ase`) and perceptual colour distance
 - `src/sprite.ts` — `.pxdef.json` serialization (versions 1 and 2), parsing, 9-slice validation, and ASCII preview
+- `src/recipe.ts` — Recipes: the saved drawing steps behind a sprite, their file, and edits to them
+- `src/motion.ts` — Motion hints: loop jumps, repeated frames, the ground line, and parts that change between frames
 - `src/doc.ts` — Frames, layers and tags: the document model behind version 2 sprites, flattening and per-cel editing
-- `src/ops/` — Drawing operations: `primitives`, `effects`, `transform`, `text` (fonts and gradients), `lint`, `steps` (the `draw` dispatcher) and `core` (shared checks); `src/ops.ts` re-exports them
+- `src/ops/` — Drawing operations: `primitives`, `shape` (lit forms), `material` (shading and textures along a ramp), `colors` (names in steps), `effects`, `transform`, `text` (fonts and gradients), `lint`, `steps` (the `draw` dispatcher) and `core` (shared checks); `src/ops.ts` re-exports them
 - `src/render.ts` — Scaled PNG previews, checkerboards, greyscale checks, 9-slice guides, and batch contact sheets
 - `src/stack.ts` — Sprite-stack projection, turntable PNGs, and turning GIFs
 - `src/gif.ts` — Animated GIF encoder
@@ -42,12 +44,12 @@ npm test
 - `src/packer.ts` — Native 1x spritesheet grid/shelf packing with border extrusion
 - `src/exporter.ts` — PNG, spritesheet JSON (`pixgen` & Aseprite), colour variants, sprite-stack strips, and Defold `.atlas` export
 - `src/importer.ts` — PNG-to-`.pxdef.json` import with nearest-palette snapping
-- `test/` — `node --test` suites: `pixgen` (unit + MCP stdio), `stack`, `security` (sandbox and limits), `release`, `agent` (tool-list size budget, tool profiles, error messages and resources), `bench` (the benchmark's tasks and checks), `animation`, `tileset`, `godot`, `aseprite`, `palette-tools`, `extras` (transforms, text, gradients, masks, undo/redo, `pixgen export`), `fuzz` (seeded; rerun a failure with `PIXGEN_FUZZ_SEED`), and `golden` (rebuilds every example and compares image bytes)
+- `test/` — `node --test` suites: `pixgen` (unit + MCP stdio), `stack`, `security` (sandbox and limits), `release`, `shape` (the lit-form step), `material` (clip, shade, texture and turned blits), `recipe` (colour names, ramps, and editing saved steps), `motion` (drawing on several frames, motion hints), `review` (review view, comparisons, lint hints), `agent` (tool-list size budget, tool profiles, error messages and resources), `bench` (the benchmark's tasks and checks), `animation`, `tileset`, `godot`, `aseprite`, `palette-tools`, `extras` (transforms, text, gradients, masks, undo/redo, `pixgen export`), `fuzz` (seeded; rerun a failure with `PIXGEN_FUZZ_SEED`), and `golden` (rebuilds every example and compares image bytes)
 - `examples/` — Demos built through the MCP tools (`npm run example:<name>`); rerun them after any intended rendering change, since the golden tests compare against their images (images in an example's `input/` folder are sources, not outputs)
 - `docs/` — `tools.md` (generated), `formats.md`, `sprite-stacks.md`, `architecture.md`
 - `server.json` — MCP Registry entry; its `name` must equal `mcpName` in `package.json`, and its versions the package version
 - `tools/gen-docs.mjs` — Regenerates `docs/tools.md` and the README tool and prompt lists from the server
-- `bench/` — Agent benchmark: fixed tasks, automatic checks and a report (`npm run bench`, needs Claude API credentials; see `bench/README.md`)
+- `bench/` — Agent benchmark: fixed tasks, automatic checks and a report (`npm run bench`, needs Claude API credentials), plus art subjects and blind A/B sheets for judging drawings by eye (`npm run bench:compare`, no API calls); see `bench/README.md`
 - `scripts/changelog-section.mjs` — Prints one version's changelog section (used by the release workflow)
 
 ## Checks

@@ -96,14 +96,43 @@ Shared palette files define named opaque colours (index `0` transparent is impli
     { "name": "stone", "hex": "#566C86" },
     { "name": "gold", "hex": "#FFCD75" },
     { "name": "highlight", "hex": "#F4F4F4" }
-  ]
+  ],
+  "ramps": { "stone": ["outline", "stone", "highlight"] }
 }
 ```
+
+`ramps` is optional: named shading ramps that list colour names, dark to light. Drawing steps can use them by name.
 
 Or use built-in starter presets via `palettePreset` (`default`, `pico8`, `sweetie16`, `gameboy`, `1bit`), stored automatically as `preset:<key>`.
 
 `import_palette` writes this format from GIMP (`.gpl`), JASC (`.pal`), Lospec (`.hex`), Adobe swatch (`.ase`) and
 Aseprite files, or from a pasted list of hex colours.
+
+## Recipe (`*.recipe.json`)
+
+The drawing steps behind a sprite, next to it: `hero.pxdef.json` has `hero.recipe.json`. `draw`, `set_pixels` and
+`fill_rect` write it, and `draw`'s `edits` change steps in it and redraw. Commit it with the sprite to keep it editable;
+deleting it loses only that.
+
+```json
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame": 0, "layer": 0, "hash": "9f2c51d07be3a846", "calls": [
+      { "light": "top", "steps": [
+        { "op": "rect", "id": "body", "x": 1, "y": 1, "width": 2, "height": 2, "color": "red" }
+      ] }
+    ] }
+  ]
+}
+```
+
+- Each entry in `cels` is one frame of one layer. `calls` are its draw calls in order, each with its `light`, `tile` and
+  `mask` if it had them. `base` holds rows of pixels when the first call drew on art that was already there.
+- The sprite file is the truth. `hash` identifies the pixels the steps gave, so after any other change to the art the
+  recipe no longer applies. `edits` then refuses, and the next draw call starts a new recipe from the art as it is.
+- A recipe keeps up to 2,000 steps per frame and layer. After that it starts over from the art so far.
 
 ## Spritesheet JSON (`export_spritesheet`)
 

@@ -105,12 +105,14 @@ export interface PaletteProfile {
   palette: string[];
   /** Name of each palette index ("transparent" for 0). */
   names: string[];
+  /** Named shading ramps: palette indices, dark to light. Empty when the file has none. */
+  ramps: Record<string, number[]>;
 }
 
 /**
  * Parses a palette profile:
- *   { "name": "farm", "colors": [ { "name": "outline", "hex": "#2b1d1a" }, ... ] }
- * Colours must be opaque and unique; names must be unique.
+ *   { "name": "farm", "colors": [ { "name": "outline", "hex": "#2b1d1a" }, ... ], "ramps": { "red": ["dark_red", "red"] } }
+ * Colours must be opaque and unique; names must be unique. ramps is optional and lists colour names, dark to light.
  */
 export function parsePaletteProfile(text: string, label = "palette profile"): PaletteProfile {
   let raw: unknown;
@@ -119,7 +121,7 @@ export function parsePaletteProfile(text: string, label = "palette profile"): Pa
   } catch (err) {
     throw new Error(`${label} is not valid JSON: ${(err as Error).message}`);
   }
-  const obj = raw as { name?: unknown; colors?: unknown };
+  const obj = raw as { name?: unknown; colors?: unknown; ramps?: unknown };
   if (!obj || typeof obj.name !== "string" || !Array.isArray(obj.colors) || obj.colors.length === 0) {
     throw new Error(`${label} needs a "name" and a non-empty "colors" array.`);
   }
@@ -144,7 +146,27 @@ export function parsePaletteProfile(text: string, label = "palette profile"): Pa
     }
     seen.add(hex);
   });
-  return { name: obj.name, palette, names };
+  return { name: obj.name, palette, names, ramps: parseRamps(obj.ramps, names, label) };
+}
+
+function parseRamps(raw: unknown, names: string[], label: string): Record<string, number[]> {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(`${label}: "ramps" must be an object such as { "red": ["dark_red", "red"] }.`);
+  }
+  const ramps = Object.entries(raw).map(([ramp, list]): [string, number[]] => {
+    if (!ramp || !Array.isArray(list) || list.length < 2 || list.length > 16) {
+      throw new Error(`${label}: ramp "${ramp}" must list 2 to 16 colour names, dark to light.`);
+    }
+    const indices = list.map((name) => {
+      const i = typeof name === "string" ? names.indexOf(name) : -1;
+      if (i < 1) throw new Error(`${label}: ramp "${ramp}" uses "${name}", which isn't one of the palette's colours.`);
+      return i;
+    });
+    if (new Set(indices).size < indices.length) throw new Error(`${label}: ramp "${ramp}" lists a colour twice.`);
+    return [ramp, indices];
+  });
+  return Object.fromEntries(ramps);
 }
 
 export const PRESET_PREFIX = "preset:";
@@ -153,6 +175,7 @@ const BUILTIN_PALETTE_DEFS: Array<{
   key: string;
   name: string;
   colors: Array<{ name: string; hex: string }>;
+  ramps?: Record<string, string[]>;
 }> = [
   {
     key: "default",
@@ -188,6 +211,15 @@ const BUILTIN_PALETTE_DEFS: Array<{
       { name: "pink", hex: "#FF77A8" },
       { name: "peach", hex: "#FFCCAA" },
     ],
+    ramps: {
+      red: ["dark_purple", "red", "pink"],
+      brown: ["dark_purple", "brown", "orange", "peach"],
+      gold: ["brown", "orange", "yellow"],
+      green: ["dark_blue", "dark_green", "green"],
+      blue: ["dark_blue", "indigo", "blue"],
+      skin: ["brown", "peach", "white"],
+      gray: ["dark_blue", "dark_gray", "light_gray", "white"],
+    },
   },
   {
     key: "sweetie16",
@@ -210,6 +242,13 @@ const BUILTIN_PALETTE_DEFS: Array<{
       { name: "gray", hex: "#566C86" },
       { name: "dark_gray", hex: "#333C57" },
     ],
+    ramps: {
+      red: ["purple", "red", "orange", "yellow"],
+      gold: ["red", "orange", "yellow"],
+      green: ["dark_teal", "green", "light_green"],
+      blue: ["dark_blue", "blue", "light_blue", "cyan"],
+      gray: ["dark_gray", "gray", "light_gray", "white"],
+    },
   },
   {
     key: "gameboy",
@@ -220,6 +259,7 @@ const BUILTIN_PALETTE_DEFS: Array<{
       { name: "light_green", hex: "#8BAC0F" },
       { name: "lightest_green", hex: "#9BBC0F" },
     ],
+    ramps: { green: ["darkest_green", "dark_green", "light_green", "lightest_green"] },
   },
   {
     key: "1bit",
@@ -234,7 +274,7 @@ const BUILTIN_PALETTE_DEFS: Array<{
 const BUILTIN_PALETTES = new Map<string, PaletteProfile>(
   BUILTIN_PALETTE_DEFS.map((def) => [
     def.key,
-    parsePaletteProfile(JSON.stringify({ name: def.name, colors: def.colors }), `preset:${def.key}`),
+    parsePaletteProfile(JSON.stringify({ name: def.name, colors: def.colors, ramps: def.ramps }), `preset:${def.key}`),
   ])
 );
 
@@ -255,6 +295,7 @@ export function getBuiltinPalette(name: string): PaletteProfile {
     name: found.name,
     palette: [...found.palette],
     names: [...found.names],
+    ramps: structuredClone(found.ramps),
   };
 }
 

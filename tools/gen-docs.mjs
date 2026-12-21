@@ -15,6 +15,7 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 const dist = (file) => new URL(`../dist/${file}`, import.meta.url).href;
 const { TOOL_GROUPS, createPixgenServer } = await import(dist("server.js"));
 const { createToolContext } = await import(dist("tools/context.js"));
+const { CLIP_NOTE, stepJsonSchemas, stepSignature } = await import(dist("tools/schemas.js"));
 const { Workspace } = await import(dist("workspace.js"));
 
 const check = process.argv.includes("--check");
@@ -151,6 +152,19 @@ function toolsDoc(groups, list) {
       }
     }
   }
+  out.push(
+    "",
+    "## Draw steps",
+    "",
+    "The `steps` of `draw` and `create_stack`. `?` marks optional fields; colours are palette indices. The " +
+      "`pixgen://reference/draw-steps` resource has the full JSON Schema.",
+    "",
+    CLIP_NOTE,
+    "",
+    "| Step | Fields |",
+    "|---|---|"
+  );
+  for (const [op, schema] of stepJsonSchemas()) out.push(`| \`${op}\` | ${cell(stepSignature(schema))} |`);
   out.push("", "## Prompts", "");
   for (const p of list) {
     out.push(`### ${p.name}`, "", p.description ?? "", "");

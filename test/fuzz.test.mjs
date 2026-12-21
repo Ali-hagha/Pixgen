@@ -40,6 +40,9 @@ function randomStep(r, c, colors) {
     "rounded_rect",
     "line",
     "ellipse",
+    "shape",
+    "shade",
+    "texture",
     "fill",
     "dither",
     "shift",
@@ -73,6 +76,56 @@ function randomStep(r, c, colors) {
         radius: r.int(0, 8),
         color: color(),
         filled: r.bool(),
+      };
+    case "shape": {
+      const kind = r.pick(["ellipse", "polygon", "blob", "stroke"]);
+      const count = r.next() < 0.95 ? (kind === "ellipse" ? 2 : r.int(3, 9)) : r.int(0, 40);
+      return {
+        op,
+        kind,
+        points: Array.from({ length: count }, () => [coord() + (r.bool() ? 0.5 : 0), coord()]),
+        ramp: Array.from({ length: r.int(1, 5) }, color),
+        ...(kind === "stroke" || r.next() < 0.05
+          ? { widths: Array.from({ length: r.int(1, 4) }, () => r.int(1, 12)) }
+          : {}),
+        ...(r.bool() ? { outline: color() } : {}),
+        form: r.pick(["round", "tube"]),
+        dither: r.bool(),
+      };
+    }
+    case "shade":
+      return {
+        op,
+        ramp:
+          r.next() < 0.9
+            ? r.pick([
+                [1, 2, 3],
+                [4, 5],
+                [1, 2, 3, 4, 5],
+              ])
+            : [color(), color()],
+        by: r.int(-3, 3),
+        ...(r.bool()
+          ? {
+              kind: "ellipse",
+              points: [
+                [coord(), coord()],
+                [coord(), coord()],
+              ],
+            }
+          : {}),
+      };
+    case "texture":
+      return {
+        op,
+        pattern: r.pick(["wood", "weave"]),
+        ramp: r.pick([
+          [1, 2, 3],
+          [5, 4],
+          [1, 2, 3, 4, 5],
+        ]),
+        ...(r.bool() ? { size: r.next() < 0.95 ? r.int(2, 9) : r.int(-1, 5000) } : {}),
+        seed: r.int(-50, 50),
       };
     case "line":
       return { op, x1: coord(), y1: coord(), x2: coord(), y2: coord(), color: color() };
@@ -150,12 +203,20 @@ describe(`Fuzz (seed ${SEED}, ${ROUNDS} rounds)`, () => {
       const width = r.int(1, 40);
       const height = r.int(1, 40);
       const c = newCanvas("fuzz", width, height, PAL);
+      const memory = {};
       for (let i = 0; i < 12; i++) {
         const step = randomStep(r, c, PAL.length);
+        if (r.next() < 0.3) {
+          step.clip = {
+            ...(r.bool() ? { last: true } : {}),
+            ...(r.bool() ? { rect: [r.int(-5, 40), r.int(-5, 40), r.int(1, 40), r.int(1, 40)] } : {}),
+            ...(r.bool() ? { colors: [r.int(0, 5), r.int(0, 5)] } : {}),
+          };
+        }
         const before = cloneCanvas(c);
         const context = `round ${round}, step ${JSON.stringify(step)}`;
         try {
-          applyStep(c, step);
+          applyStep(c, step, undefined, undefined, memory);
           applied++;
         } catch (err) {
           assert.equal(err.constructor, Error, `${context}: ${err}`);

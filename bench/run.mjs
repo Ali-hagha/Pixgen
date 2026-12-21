@@ -5,6 +5,7 @@
 //   npm run bench                                  # every task, default model
 //   npm run bench -- --tasks icon-sword,stack-car --model claude-sonnet-5-5 --tools core
 //   npm run bench -- --list
+//   npm run bench -- --set practice --passes 3 --repeats 3    # art to judge by eye with bench/compare.mjs
 //
 // Needs Claude API credentials: `ant auth login`, or ANTHROPIC_API_KEY. Every run is billed.
 import * as fs from "node:fs/promises";
@@ -18,7 +19,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createPixgenServer } from "../dist/server.js";
 import { PIXGEN_VERSION } from "../dist/version.js";
 import { Workspace } from "../dist/workspace.js";
-import { checkTask, contactSheet, writeSetup } from "./checks.mjs";
+import { checkTask, contactSheet, passRule, writeSetup } from "./checks.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,6 +37,9 @@ const { values: opts } = parseArgs({
     model: { type: "string", default: process.env.PIXGEN_BENCH_MODEL ?? "claude-opus-5-5" },
     effort: { type: "string", default: "high" },
     tasks: { type: "string" },
+    set: { type: "string", default: "tasks" },
+    passes: { type: "string" },
+    repeats: { type: "string", default: "1" },
     tools: { type: "string", default: "full" },
     "max-turns": { type: "string", default: "40" },
     concurrency: { type: "string", default: "2" },
@@ -51,6 +55,9 @@ if (opts.help) {
   --model <id>        Claude model (default claude-opus-5-5, or PIXGEN_BENCH_MODEL)
   --effort <level>    low | medium | high | xhigh | max (default high)
   --tasks <a,b,...>   Only these task ids (default: all)
+  --set <name>        tasks (default) | practice | held-out: the last two are art subjects from practice.json
+  --passes <1..9>     Tell the model how many drawing passes it may make (default: say nothing)
+  --repeats <n>       Draw each task n times, in <task>.1, <task>.2, ... (default 1)
   --tools <profile>   Pixgen tool profile: core | full (default full)
   --max-turns <n>     Model turns per task before giving up (default 40)
   --concurrency <n>   Tasks run at once (default 2)
@@ -59,7 +66,14 @@ if (opts.help) {
   process.exit(0);
 }
 
-const { tasks: allTasks } = JSON.parse(await fs.readFile(path.join(here, "tasks.json"), "utf8"));
+if (!["tasks", "practice", "held-out"].includes(opts.set)) {
+  console.error(`--set must be tasks, practice or held-out, got ${opts.set}.`);
+  process.exit(1);
+}
+const taskFile = opts.set === "tasks" ? "tasks.json" : "practice.json";
+const allTasks = JSON.parse(await fs.readFile(path.join(here, taskFile), "utf8")).tasks.filter(
+  (t) => opts.set === "tasks" || t.set === opts.set
+);
 if (opts.list) {
   for (const t of allTasks) console.log(`${t.id.padEnd(16)} ${t.prompt.slice(0, 100)}…`);
   process.exit(0);
@@ -71,7 +85,20 @@ if (unknown.length) {
   console.error(`Unknown task id(s): ${unknown.join(", ")}. Use --list.`);
   process.exit(1);
 }
-const tasks = wanted ? allTasks.filter((t) => wanted.includes(t.id)) : allTasks;
+const passes = opts.passes === undefined ? undefined : Number(opts.passes);
+const repeats = Number(opts.repeats);
+if (passes !== undefined && !(Number.isInteger(passes) && passes >= 1 && passes <= 9)) {
+  console.error(`--passes must be a whole number from 1 to 9, got ${opts.passes}.`);
+  process.exit(1);
+}
+if (!(Number.isInteger(repeats) && repeats >= 1 && repeats <= 20)) {
+  console.error(`--repeats must be a whole number from 1 to 20, got ${opts.repeats}.`);
+  process.exit(1);
+}
+const tasks = (wanted ? allTasks.filter((t) => wanted.includes(t.id)) : allTasks).flatMap((t) => {
+  const prompt = passes === undefined ? t.prompt : `${t.prompt} ${passRule(passes)}`;
+  return Array.from({ length: repeats }, (_, i) => ({ ...t, prompt, id: repeats > 1 ? `${t.id}.${i + 1}` : t.id }));
+});
 if (!["core", "full"].includes(opts.tools)) {
   console.error(`--tools must be core or full, got ${opts.tools}.`);
   process.exit(1);
@@ -253,6 +280,7 @@ function report(results) {
     `- Date: ${new Date().toISOString()}`,
     `- Pixgen: ${PIXGEN_VERSION}, tool profile \`${opts.tools}\``,
     `- Model: \`${opts.model}\`, effort \`${opts.effort}\`, at most ${maxTurns} turns per task`,
+    `- Set: ${opts.set}, ${repeats} drawing(s) per task, ${passes === undefined ? "passes not limited" : `at most ${passes} pass(es)`}`,
     `- Score: **${pct(mean)}** mean of per-task check scores; ${results.filter((r) => r.score === 1).length} of ${results.length} tasks pass every check`,
     `- Tokens: ${sum("inputTokens")} input (+${sum("cacheReadTokens")} cache reads), ${sum("outputTokens")} output`,
     "",
@@ -299,6 +327,9 @@ await fs.writeFile(
       model: opts.model,
       effort: opts.effort,
       tools: opts.tools,
+      set: opts.set,
+      passes: passes ?? null,
+      repeats,
       pixgen: PIXGEN_VERSION,
       results: results.map(({ thumbnail, ...r }) => r),
     },

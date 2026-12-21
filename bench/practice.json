@@ -1,0 +1,485 @@
+{
+  "$comment": "Art quality subjects (docs/art-quality-plan.md), judged by eye with bench/compare.mjs. Keep prompts, sizes and palettes fixed, or rounds can't be compared. Don't tune Pixgen to the held-out set.",
+  "tasks": [
+    {
+      "id": "tomato",
+      "set": "practice",
+      "kind": "organic",
+      "prompt": "Draw a 24x24 pixel-art icon of a ripe tomato with its green stem and leaves. Use the pico8 palette. Save it as art/tomato.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/tomato.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/tomato.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cabbage",
+      "set": "practice",
+      "kind": "organic",
+      "prompt": "Draw a 24x24 pixel-art icon of a leafy green cabbage. Use the sweetie16 palette. Save it as art/cabbage.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/cabbage.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/cabbage.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mushrooms",
+      "set": "practice",
+      "kind": "organic",
+      "prompt": "Draw a 24x24 pixel-art icon of a cluster of three mushrooms of different heights. Use the pico8 palette. Save it as art/mushrooms.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/mushrooms.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/mushrooms.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "carrot",
+      "set": "practice",
+      "kind": "tapered",
+      "prompt": "Draw a 24x24 pixel-art icon of a carrot lying diagonally, with its leafy top. Use the pico8 palette. Save it as art/carrot.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/carrot.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/carrot.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sword",
+      "set": "practice",
+      "kind": "tapered",
+      "prompt": "Draw a 16x16 pixel-art icon of a sword pointing to the top right. Use the sweetie16 palette. Save it as art/sword.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/sword.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/sword.pxdef.json",
+            "width": 16,
+            "height": 16,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "potion",
+      "set": "practice",
+      "kind": "material",
+      "prompt": "Draw a 16x16 pixel-art icon of a red potion in a round glass bottle with a cork. Use the sweetie16 palette. Save it as art/potion.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/potion.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/potion.pxdef.json",
+            "width": 16,
+            "height": 16,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "crate",
+      "set": "practice",
+      "kind": "material",
+      "prompt": "Draw a 24x24 pixel-art wooden crate, front view, with visible planks. Use the pico8 palette. Save it as art/crate.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/crate.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/crate.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "basket",
+      "set": "practice",
+      "kind": "material",
+      "prompt": "Draw a 24x24 pixel-art wicker basket filled with apples. Use the pico8 palette. Save it as art/basket.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/basket.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/basket.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "coin",
+      "set": "practice",
+      "kind": "tiny",
+      "prompt": "Draw a 12x12 pixel-art gold coin, front view. Use the sweetie16 palette. Save it as art/coin.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/coin.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/coin.pxdef.json",
+            "width": 12,
+            "height": 12,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "slime",
+      "set": "practice",
+      "kind": "creature",
+      "prompt": "Draw a 16x16 pixel-art green slime enemy with a face. Use the sweetie16 palette. Save it as art/slime.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/slime.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/slime.pxdef.json",
+            "width": 16,
+            "height": 16,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hen",
+      "set": "practice",
+      "kind": "creature",
+      "prompt": "Draw a 24x24 pixel-art hen, side view. Use the pico8 palette. Save it as art/hen.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/hen.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/hen.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "adventurer",
+      "set": "practice",
+      "kind": "character",
+      "prompt": "Draw a 24x32 pixel-art adventurer standing, front view. Use the pico8 palette. Save it as art/adventurer.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/adventurer.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/adventurer.pxdef.json",
+            "width": 24,
+            "height": 32,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tree",
+      "set": "practice",
+      "kind": "scenery",
+      "prompt": "Draw a 32x48 pixel-art leafy tree for a side-view game. Use the pico8 palette. Save it as art/tree.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/tree.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/tree.pxdef.json",
+            "width": 32,
+            "height": 48,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cottage",
+      "set": "practice",
+      "kind": "scenery",
+      "prompt": "Draw a 48x48 pixel-art small cottage, front view, with a door, a window and a chimney. Use the pico8 palette. Save it as art/cottage.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/cottage.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/cottage.pxdef.json",
+            "width": 48,
+            "height": 48,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grass",
+      "set": "practice",
+      "kind": "tile",
+      "prompt": "Draw a 16x16 pixel-art grass ground tile for a top-down game. It must repeat seamlessly in every direction, so fill the whole canvas. Use the sweetie16 palette. Save it as art/grass.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/grass.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/grass.pxdef.json",
+            "width": 16,
+            "height": 16,
+            "palette": "sweetie16",
+            "minFill": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "panel",
+      "set": "practice",
+      "kind": "ui",
+      "prompt": "Draw a 24x24 pixel-art wooden UI panel, with 9-slice insets so that it stretches cleanly. Use the pico8 palette. Save it as art/panel.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/panel.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/panel.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8",
+            "slice9": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "walk",
+      "set": "practice",
+      "kind": "motion",
+      "prompt": "Draw a 4-frame side-view walk cycle of a 16x24 pixel-art adventurer, as four frames in one sprite file. Use the pico8 palette. Save it as art/walk.pxdef.json.",
+      "art": {
+        "type": "animation",
+        "path": "art/walk.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/walk.pxdef.json",
+            "width": 16,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "barrel",
+      "set": "practice",
+      "kind": "stack",
+      "prompt": "Build a sprite stack (flat horizontal slices drawn on top of each other) of a wooden barrel, with 16x16 slices. Use the pico8 palette. Save the slices in stacks/barrel/.",
+      "art": {
+        "type": "stack",
+        "path": "stacks/barrel"
+      },
+      "expect": {
+        "stack": {
+          "dir": "stacks/barrel",
+          "minLayers": 8,
+          "width": 16,
+          "height": 16
+        }
+      }
+    },
+    {
+      "id": "pear",
+      "set": "held-out",
+      "kind": "organic",
+      "prompt": "Draw a 24x24 pixel-art icon of a pear. Use the pico8 palette. Save it as art/pear.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/pear.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/pear.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fish",
+      "set": "held-out",
+      "kind": "creature",
+      "prompt": "Draw a 24x24 pixel-art fish, side view. Use the sweetie16 palette. Save it as art/fish.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/fish.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/fish.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "sweetie16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "boot",
+      "set": "held-out",
+      "kind": "material",
+      "prompt": "Draw a 16x16 pixel-art icon of a leather boot. Use the pico8 palette. Save it as art/boot.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/boot.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/boot.pxdef.json",
+            "width": 16,
+            "height": 16,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chest",
+      "set": "held-out",
+      "kind": "material",
+      "prompt": "Draw a 24x24 pixel-art closed treasure chest. Use the pico8 palette. Save it as art/chest.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/chest.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/chest.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "owl",
+      "set": "held-out",
+      "kind": "creature",
+      "prompt": "Draw a 24x24 pixel-art owl on a branch, front view. Use the pico8 palette. Save it as art/owl.pxdef.json.",
+      "art": {
+        "type": "sprite",
+        "path": "art/owl.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/owl.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    },
+    {
+      "id": "campfire",
+      "set": "held-out",
+      "kind": "motion",
+      "prompt": "Draw a 4-frame looping animation of a 24x24 pixel-art campfire, as four frames in one sprite file. Use the pico8 palette. Save it as art/campfire.pxdef.json.",
+      "art": {
+        "type": "animation",
+        "path": "art/campfire.pxdef.json"
+      },
+      "expect": {
+        "sprites": [
+          {
+            "path": "art/campfire.pxdef.json",
+            "width": 24,
+            "height": 24,
+            "palette": "pico8"
+          }
+        ]
+      }
+    }
+  ]
+}

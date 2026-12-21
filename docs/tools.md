@@ -82,6 +82,7 @@ Create a palette file of named colours for sprites to share via paletteProfile; 
 | `path` | string | yes | Palette file, e.g. art/palette.json |
 | `name` | string |  | Palette name (default: the file name) |
 | `colors` | object[] | yes | Opaque, unique colours, e.g. [{"name": "outline", "hex": "#1A1C2C"}]. 1..61 items |
+| `ramps` | { [key]: string[] } |  | Colour names dark to light, for steps to use by name, e.g. {"red": ["dark_red", "red", "pink"]} |
 | `overwrite` | boolean |  | Sprites keep the colours they were made with: run set_palette on them after changing a palette. default false |
 
 ### load_palette_profile
@@ -111,9 +112,9 @@ Set single pixels [[x, y, color], ...]; each must be on the canvas. For anything
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
-| `pixels` | [integer, integer, integer][] | yes | 1..16384 items |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
-| `layer` | integer |  | Layer index; required when there are several. 0..4096 |
+| `pixels` | [integer, integer, integer \\| string][] | yes | 1..16384 items |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
+| `layer` | integer |  | Layer index; required when there are several. ≥ 0 |
 
 ### fill_rect
 
@@ -126,21 +127,25 @@ Fill a single rectangle in place; pixels outside the canvas are trimmed. Reversi
 | `y` | integer | yes | Top edge Y coordinate |
 | `width` | integer | yes | Rectangle width in pixels |
 | `height` | integer | yes | Rectangle height in pixels |
-| `colorIndex` | integer | yes | Palette index (0 = transparent). ≥ 0 |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
-| `layer` | integer |  | Layer index; required when there are several. 0..4096 |
+| `colorIndex` | integer \\| string | yes | Palette index (0 = transparent) or colour name |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
+| `layer` | integer |  | Layer index; required when there are several. ≥ 0 |
 
 ### draw
 
-Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent). Shapes may extend past the canvas and are trimmed.
+Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent) or names from the sprite's palette. Shapes may extend past the canvas and are trimmed.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
-| `steps` | object[] | yes | 1..200 items |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
-| `layer` | integer |  | Layer index; required when there are several. 0..4096 |
-| `tile` | integer |  | Tilesets: draw inside this tile, with (0, 0) at its top-left. 0..4096 |
+| `steps` | object[] |  | Any step also takes clip {last?, rect?, colors?}: change only pixels inside the last part drawn in this call (last: true, within its outline), a rect [x, y, width, height] and/or on these colours (0 = behind the art). And id: a name for changing it later with edits; steps of one part can share it.. 1..200 items |
+| `edits` | object[] |  | Change steps drawn earlier; all the saved steps are then redrawn, before any new steps. 1..100 items |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
+| `frames` | array \\| string |  | Instead of frame: several at once, e.g. [0, 2] or "all" |
+| `offsets` | [integer, integer][] |  | [dx, dy] for each of frames: moves the new steps there, or without steps the whole layer, e.g. for a bob. 1..256 items |
+| `layer` | integer |  | Layer index; required when there are several. ≥ 0 |
+| `light` | "top-left" \\| "top" \\| "top-right" \\| "left" \\| "right" \\| "bottom-left" \\| "bottom" \\| "bottom-right" |  | Where shape steps are lit from (default top-left) |
+| `tile` | integer |  | Tilesets: draw inside this tile, with (0, 0) at its top-left. ≥ 0 |
 | `mask` | object |  | Only change pixels inside the rect and/or of these colours |
 
 ### transform_sprite
@@ -228,11 +233,11 @@ Return a read-only ASCII text view of one sprite frame with coordinate rulers an
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
 
 ### preview
 
-Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting.
+Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting; use review to judge it and against to see whether a change helped.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -242,7 +247,10 @@ Look at a sprite: returns a zoomed image with a pixel grid. Check every change t
 | `background` | string |  | Hex colour behind transparent pixels (default "checker") |
 | `grayscale` | boolean |  | default false |
 | `showSlice9` | boolean |  | default true |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
+| `review` | boolean |  | Also show it at 1x, 2x, 3x, in greyscale, as a silhouette, and on light and dark |
+| `against` | string |  | Compare side by side with another sprite, or "previous" (before the last change) |
+| `recipe` | boolean |  | Also list its saved drawing steps, to change with draw's edits |
 
 ### render_sheet
 
@@ -259,18 +267,19 @@ Render multiple sprites side by side in one image for batch review, optionally s
 
 ### lint_sprite
 
-Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK).
+Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK), and hints: possible noise, jagged edges, outline gaps, cut-off art and slips between frames, which are sometimes intended.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
-| `frame` | integer |  | Frame to check (default: every frame). 0..4096 |
+| `frame` | integer |  | Frame to check (default: every frame). ≥ 0 |
+| `others` | string[] |  | Rest of the set: hints at sprites with nearly the same silhouette. 1..100 items |
 
 ## Animation & Layers
 
 ### edit_frames
 
-Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on a frame with draw's frame.
+Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on frames with draw's frame or frames.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -296,7 +305,7 @@ Manage sprite layers in place: add, delete, rename, show, hide, move, or merge (
 
 ### preview_animation
 
-Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG plus frame summary; when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.
+Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG, a frame summary and motion hints (loop jumps, feet off the ground line, parts that change size or colour); when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -435,7 +444,7 @@ Write one frame of a sprite as a 1x <spriteName>.png in outputDir, overwriting a
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
 | `outputDir` | string | yes | Destination directory |
 | `spriteName` | string |  | File name without extension (default: the sprite name) |
-| `frame` | integer |  | Frame index (default 0). 0..4096 |
+| `frame` | integer |  | Frame index (default 0). ≥ 0 |
 
 ### export_to_defold
 
@@ -530,6 +539,39 @@ Export a sprite as an indexed .aseprite/.ase file preserving frames, durations, 
 |---|---|---|---|
 | `path` | string | yes | Sprite file relative to the root, e.g. art/hero.pxdef.json |
 | `outPath` | string | yes | File to write, e.g. art/hero.aseprite |
+
+## Draw steps
+
+The `steps` of `draw` and `create_stack`. `?` marks optional fields; colours are palette indices. The `pixgen://reference/draw-steps` resource has the full JSON Schema.
+
+Any step also takes clip {last?, rect?, colors?}: change only pixels inside the last part drawn in this call (last: true, within its outline), a rect [x, y, width, height] and/or on these colours (0 = behind the art). And id: a name for changing it later with edits; steps of one part can share it.
+
+| Step | Fields |
+|---|---|
+| `pixels` | pixels ([[x, y, color], ...]) |
+| `rect` | x, y, width, height, color, filled? (boolean, false = 1px border) |
+| `rounded_rect` | x, y, width, height, radius, color, filled? (boolean, false = 1px border) |
+| `line` | x1, y1, x2, y2, color |
+| `ellipse` | x, y, width, height, color, filled? (boolean, false = 1px outline) |
+| `shape` | kind (ellipse\|polygon\|blob\|stroke, blob: smooth closed curve through points. stroke: smooth path with round ends), points ([[x, y], ...] pixels it reaches; halves allowed. ellipse: opposite corners of its box), ramp (Dark to light, shaded by the light; one colour = flat. Or a palette ramp's name), widths? (stroke: widths from start to end, e.g. [1, 5, 1] for a leaf), form? (round\|tube, round (default): ball or cushion. tube: cylinder along its length), outline? (1px, on the shape's own edge), dither? (boolean) |
+| `shade` | ramp (dark to light; other colours stay), by (-1 = one ramp place darker, 1 = lighter), kind? (ellipse\|polygon\|blob\|stroke, limit it to a shape: kind, points, widths as in shape), points?, widths? |
+| `texture` | pattern (wood\|weave), ramp (dark to light; varies pixels already in it, so draw the part first), size? (plank or strand width), direction? (horizontal\|vertical), seed? (moves the grain) |
+| `fill` | x, y, color |
+| `dither` | x, y, width, height, colorA, colorB, pattern? (checker\|bayer25\|bayer75), onlyNonZero? (boolean) |
+| `shift` | dx, dy, wrap? (boolean) |
+| `blit` | src (Sprite to stamp; "." = this image as it was before the call), x?, y?, sx?, sy?, width?, height?, skipZero? (boolean), mapColors? (index\|nearest, nearest: map to the closest colours in this palette), flip? (h\|v), rotate? (90, 180 or 270 clockwise, after flip) |
+| `mirror_x` | from? (left\|right) |
+| `mirror_y` | from? (top\|bottom) |
+| `outline` | color, corners? (boolean, Include diagonals) |
+| `sel_outline` | map ({neighbour colour: outline colour}), fallbackColor, corners? (boolean) |
+| `bevel` | highlight, shadow, onlyIndex? |
+| `drop_shadow` | color, dx?, dy? |
+| `panel` | x, y, width, height, fill, outline, highlight, shadow, bottom? (Bottom shadow thickness (default 1; 0 = pressed)), cut? (Corner cut (default 1)) |
+| `pixmap` | x?, y?, rows (One char per pixel; '.' or ' ' skips), key (Char -> colour) |
+| `text` | x, y, text (A-Z, 0-9 and .,!?:-+/'()=%<>*_; "\n" for a new line), color, font? (3x5\|5x7, Letter size (default 3x5)) |
+| `gradient` | x, y, width, height, colors (Start to end (centre outwards when radial)), direction? (down\|up\|right\|left\|radial), dither? (boolean, Blend bands with ordered dithering (default true)), onlyNonZero? (boolean) |
+| `replace` | from, to |
+| `clear` |  |
 
 ## Prompts
 

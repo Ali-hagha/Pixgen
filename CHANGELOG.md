@@ -5,6 +5,54 @@ and Pixgen uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `shape` draw step: builds one part and lights it. Kinds are `ellipse`, `polygon`, `blob` (a smooth closed curve through
+  points) and `stroke` (a smooth path with changing width, for leaves, limbs and tails). It shades with a ramp as a round
+  form or a tube, and can outline its own edge so overlapping parts stay separate. Points can fall between pixels.
+- `draw` takes `light`, one direction for every `shape` in the call (default `top-left`).
+- `clip` on any `draw` step: change only pixels inside the last part drawn in the call (`last: true`, within its
+  outline), a rectangle, or chosen colours.
+- `shade` draw step: moves pixels up or down a ramp, everywhere in its clip or inside a shape, for folds and shadows.
+- `texture` draw step: `wood` planks and `weave`, in ramp colours. It varies the colours already there, so a lit shape
+  stays lit.
+- Colours by name: drawing steps take a palette colour's name wherever they take an index, and suggest the closest name
+  when one is wrong.
+- Named ramps: palette files can list `ramps`, and steps can use them (`"ramp": "red"`). `create_palette` takes them,
+  `generate_ramp` records the ramps it adds, and the built-in colour palettes have some. Older palette files still work.
+- Recipes: `draw`, `set_pixels` and `fill_rect` keep their steps in `<name>.recipe.json` next to the sprite. Steps can
+  have an `id`, and `draw` takes `edits` that change, move or remove saved steps and redraw the rest. `preview` lists
+  them with `recipe: true`. Undo, `clone_sprite` and `delete_sprite` include the recipe. If the art was changed any other
+  way, its recipe no longer applies and is never drawn over it.
+- `draw` works on several frames in one call: `frames` takes a list or `"all"`, `offsets` moves the new steps (or the
+  whole layer, without steps) by an amount for each frame, and each of the `edits` can name a `frame`, so one call can
+  pose a whole walk cycle. It is one undo step, and nothing changes unless every frame works.
+- Motion hints in `preview_animation` and `lint_sprite`: a loop that jumps back to its start, frames that are the same,
+  feet off the ground line, and a part that changes size or colour in one frame.
+- `blit` can copy from `"."`, the image being drawn.
+- `blit` can flip (`h`, `v`) and turn by 90, 180 or 270 degrees.
+- `preview` has a review view (`review: true`): the sprite large, at 1x, 2x and 3x, in greyscale, as a silhouette, and on
+  a light and a dark background, in one image.
+- `preview` compares versions with `against`: another sprite, or `"previous"` for the version before the last change,
+  side by side with the changed pixels marked.
+- `lint_sprite` gives hints, listed apart from its warnings because each can be intended: lone pixels inside the sprite,
+  jagged edges, outline gaps and art cut off by the canvas. With `others`, it also points out sprites with nearly the
+  same silhouette.
+- `pixgen://reference/draw-steps` resource, and a "Draw steps" section in `docs/tools.md`, with every step's fields.
+- Art subjects for the benchmark (`bench/practice.json`, `npm run bench -- --set practice`), with `--passes` and
+  `--repeats`, and blind A/B sheets for judging the drawings by eye (`npm run bench:compare`).
+- `draw-by-parts` example: an organic item, a tool in three materials, a creature, a character and scenery, plus an idle
+  animation posed in one call.
+
+### Changed
+
+- The tool list is shorter: `draw` lists its less common steps in one line each. Every step works as
+  before and is still checked in full.
+- The `create-pixel-sprite` prompt is rewritten around parts: palette, silhouette, forms, materials, details, review,
+  fix. It ends with a short worked example.
+- The server instructions and that prompt ask for at least two look-and-fix passes, a check at game size, and a
+  comparison after redrawing.
+
 ## [2.1.0] - 2026-12-20
 
 ### Added

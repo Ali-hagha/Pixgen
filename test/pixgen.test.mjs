@@ -512,6 +512,18 @@ describe("MCP stdio server end-to-end", () => {
       });
       assert.match(promptRes.messages[0].content.text, /coin/);
 
+      // The example in the prompt draws the same eggplant as examples/draw-by-parts
+      const example = JSON.parse(promptRes.messages[0].content.text.split("\n").at(-1));
+      const eggplant = "src/eggplant.pxdef.json";
+      await call("create_sprite", { path: eggplant, width: 24, height: 24, palettePreset: "sweetie16" });
+      const shown = await call("draw", { path: eggplant, steps: example });
+      assert.ok(!shown.isError, shown.content[0].text);
+      const committed = path.resolve("examples/draw-by-parts/sprites/eggplant.pxdef.json");
+      assert.deepEqual(
+        parseSprite(await fs.readFile(path.join(root, eggplant), "utf8")).pixels,
+        parseSprite(await fs.readFile(committed, "utf8")).pixels
+      );
+
       const created = await call("create_sprite", { path: "src/potion.pxdef.json", paletteProfile: "palette.json" });
       assert.ok(!created.isError, created.content[0].text);
       const dup = await call("create_sprite", { path: "src/potion.pxdef.json", paletteProfile: "palette.json" });
