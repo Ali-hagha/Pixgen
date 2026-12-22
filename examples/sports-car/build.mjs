@@ -77,36 +77,22 @@ const slices = [
     ...stripes(10, 56),
     ...both(24, 25, 15, 20, "carbon"),
   ],
-  // Cabin, each slice smaller than the last so the windows slope smoothly with solid A/B/C pillars
+  // Cabin, each slice smaller than the last so the windows slope
   [
     ...hull([[42, 54, 12]], "red"),
     ...stripes(42, 54),
     ...both(22, 25, 48, 51, "carbon"),
     ...hull([[22, 45, 11]], "glass"),
-    ...both(21, 23, 34, 39, "red"),
-    ...both(21, 22, 41, 45, "red"),
+    ...both(21, 22, 37, 39, "red"),
   ],
   [
     ...hull([[24, 46, 10]], "glass"),
-    ...both(22, 23, 33, 39, "red"),
-    ...both(22, 23, 41, 45, "red"),
-    ...both(22, 23, 27, 29, "glass_light"),
+    ...both(22, 23, 37, 39, "red"),
+    ...both(22, 23, 28, 30, "glass_light"),
     ...wingPosts,
   ],
-  [
-    ...hull([[26, 44, 10]], "glass"),
-    ...both(22, 23, 32, 38, "red"),
-    ...both(22, 23, 40, 44, "red"),
-    box(25, 28, 26, 27, "glass_light"),
-    ...wingPosts,
-  ],
-  [
-    ...hull([[28, 42, 9]], "glass"),
-    ...both(23, 24, 31, 38, "red"),
-    ...both(23, 24, 39, 42, "red"),
-    box(26, 29, 28, 29, "glass_light"),
-    ...wingPosts,
-  ],
+  [...hull([[26, 44, 10]], "glass"), ...both(22, 23, 36, 38, "red"), box(25, 28, 26, 27, "glass_light"), ...wingPosts],
+  [...hull([[28, 42, 9]], "glass"), ...both(23, 24, 35, 38, "red"), box(26, 29, 28, 29, "glass_light"), ...wingPosts],
   [...hull([[30, 40, 9]], "red"), ...stripes(30, 40), ...hull([[52, 56, 13]], "carbon")],
   [
     ...hull([[31, 39, 8]], "red"),

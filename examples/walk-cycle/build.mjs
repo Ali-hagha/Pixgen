@@ -237,7 +237,6 @@ const FRAMES = [
   // 0: Contact A (near leg forward heel-strike, far leg back toe-off)
   {
     bob: 1,
-    hairDrop: 0,
     shadowW: 15,
     scarfWave: [0, 1, 2, 1],
     nearLeg: [16, 20, 19, 24, 21, 27, 2.5, 0],
@@ -248,7 +247,6 @@ const FRAMES = [
   // 1: Down A (body drops, near knee bends to absorb weight)
   {
     bob: 2,
-    hairDrop: 1,
     shadowW: 16,
     scarfWave: [-1, 0, 1, 2],
     nearLeg: [16, 21, 19, 24, 18, 27, 3, 0],
@@ -259,7 +257,6 @@ const FRAMES = [
   // 2: Passing A (near leg planted straight, far leg crosses behind)
   {
     bob: 1,
-    hairDrop: 1,
     shadowW: 11,
     scarfWave: [-1, -1, 0, 1],
     nearLeg: [16, 20, 16, 24, 15, 27, 3, 0],
@@ -270,7 +267,6 @@ const FRAMES = [
   // 3: High A (pushing off back toe, front knee driving high)
   {
     bob: 0,
-    hairDrop: 0,
     shadowW: 10,
     scarfWave: [1, 0, -1, -1],
     nearLeg: [16, 19, 14, 23, 12, 26, 2.5, 1],
@@ -281,7 +277,6 @@ const FRAMES = [
   // 4: Contact B (far leg forward heel-strike, near leg back toe-off)
   {
     bob: 1,
-    hairDrop: 0,
     shadowW: 15,
     scarfWave: [1, 2, 1, 0],
     nearLeg: [16, 20, 13, 23, 10, 26, 2, 1],
@@ -292,7 +287,6 @@ const FRAMES = [
   // 5: Down B (body drops, far knee bends to absorb weight)
   {
     bob: 2,
-    hairDrop: 1,
     shadowW: 16,
     scarfWave: [0, 1, 2, 3],
     nearLeg: [16, 21, 13, 24, 11, 25, 2, 2],
@@ -303,7 +297,6 @@ const FRAMES = [
   // 6: Passing B (far leg planted straight, near leg crosses in front)
   {
     bob: 1,
-    hairDrop: 1,
     shadowW: 11,
     scarfWave: [-1, 0, 1, 2],
     nearLeg: [16, 20, 18, 23, 14, 26, 2.5, 1],
@@ -314,7 +307,6 @@ const FRAMES = [
   // 7: High B (pushing off far toe, near knee driving high)
   {
     bob: 0,
-    hairDrop: 0,
     shadowW: 10,
     scarfWave: [1, 1, 0, -1],
     nearLeg: [16, 19, 20, 22, 20, 26, 2.5, 0.5],
@@ -371,11 +363,6 @@ function buildBodyLayer(f) {
 
   // Head
   blitRows(buf, 10, by + 2, HEAD);
-  // Subtle hair bounce on down frames
-  if (f.hairDrop) {
-    px(buf, 10, by + 7, "2");
-    px(buf, 11, by + 8, "2");
-  }
   // Keep scarf knot crisp right below the chin
   px(buf, 14, by + 13, "9");
   px(buf, 15, by + 13, "A");
