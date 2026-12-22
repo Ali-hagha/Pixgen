@@ -126,6 +126,13 @@
       "uriTemplate": "pixgen://sprite/{+path}",
       "description": "Sprite files under the Pixgen root, each with a PNG preview.",
       "mimeType": "application/json"
+    },
+    {
+      "name": "draw-steps",
+      "title": "Draw steps",
+      "uri": "pixgen://reference/draw-steps",
+      "description": "Full JSON Schema of every step the draw tool accepts.",
+      "mimeType": "application/json"
     }
   ],
   "tags": [
@@ -446,6 +453,20 @@
             },
             "description": "Opaque, unique colours, e.g. [{\"name\": \"outline\", \"hex\": \"#1A1C2C\"}]"
           },
+          "ramps": {
+            "description": "Colour names dark to light, for steps to use by name, e.g. {\"red\": [\"dark_red\", \"red\", \"pink\"]}",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
           "overwrite": {
             "default": false,
             "description": "Sprites keep the colours they were made with: run set_palette on them after changing a palette",
@@ -586,8 +607,10 @@
                   "type": "integer"
                 },
                 {
-                  "type": "integer",
-                  "minimum": 0
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 }
               ],
               "additionalItems": false,
@@ -598,14 +621,12 @@
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           },
           "layer": {
             "description": "Layer index; required when there are several",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           }
         },
         "required": [
@@ -652,21 +673,21 @@
             "description": "Rectangle height in pixels"
           },
           "colorIndex": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Palette index (0 = transparent)"
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Palette index (0 = transparent) or colour name"
           },
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           },
           "layer": {
             "description": "Layer index; required when there are several",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           }
         },
         "required": [
@@ -691,7 +712,7 @@
     },
     {
       "name": "draw",
-      "description": "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent). Shapes may extend past the canvas and are trimmed.",
+      "description": "Apply drawing steps in order; if one fails, nothing changes. Colours are palette indices (0 = transparent) or names from the sprite's palette. Shapes may extend past the canvas and are trimmed.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -719,18 +740,12 @@
                       "type": "array",
                       "items": {
                         "type": "array",
-                        "items": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "integer"
-                          }
-                        ],
-                        "additionalItems": false,
+                        "items": {
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        },
                         "minItems": 3,
                         "maxItems": 3
                       },
@@ -740,15 +755,17 @@
                   "required": [
                     "op",
                     "pixels"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
                   "properties": {
                     "op": {
                       "type": "string",
-                      "const": "rect"
+                      "enum": [
+                        "rect",
+                        "ellipse"
+                      ]
                     },
                     "x": {
                       "type": "integer"
@@ -763,8 +780,10 @@
                       "type": "integer"
                     },
                     "color": {
-                      "type": "integer",
-                      "minimum": 0
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
                     },
                     "filled": {
                       "description": "false = 1px border",
@@ -778,50 +797,7 @@
                     "width",
                     "height",
                     "color"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "rounded_rect"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "width": {
-                      "type": "integer"
-                    },
-                    "height": {
-                      "type": "integer"
-                    },
-                    "radius": {
-                      "type": "integer"
-                    },
-                    "color": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "filled": {
-                      "description": "false = 1px border",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "radius",
-                    "color"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
@@ -843,8 +819,10 @@
                       "type": "integer"
                     },
                     "color": {
-                      "type": "integer",
-                      "minimum": 0
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
                     }
                   },
                   "required": [
@@ -854,46 +832,87 @@
                     "x2",
                     "y2",
                     "color"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
                   "properties": {
                     "op": {
                       "type": "string",
-                      "const": "ellipse"
+                      "const": "shape"
                     },
-                    "x": {
-                      "type": "integer"
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "ellipse",
+                        "polygon",
+                        "blob",
+                        "stroke"
+                      ],
+                      "description": "blob: smooth closed curve through points. stroke: smooth path with round ends"
                     },
-                    "y": {
-                      "type": "integer"
+                    "points": {
+                      "minItems": 2,
+                      "maxItems": 32,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "description": "[[x, y], ...] pixels it reaches; halves allowed. ellipse: opposite corners of its box"
                     },
-                    "width": {
-                      "type": "integer"
+                    "ramp": {
+                      "type": [
+                        "array",
+                        "string"
+                      ],
+                      "items": {
+                        "type": [
+                          "integer",
+                          "string"
+                        ]
+                      },
+                      "description": "Dark to light, shaded by the light; one colour = flat. Or a palette ramp's name"
                     },
-                    "height": {
-                      "type": "integer"
+                    "widths": {
+                      "description": "stroke: widths from start to end, e.g. [1, 5, 1] for a leaf",
+                      "minItems": 1,
+                      "maxItems": 32,
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 1
+                      }
                     },
-                    "color": {
-                      "type": "integer",
-                      "minimum": 0
+                    "form": {
+                      "description": "round (default): ball or cushion. tube: cylinder along its length",
+                      "type": "string",
+                      "enum": [
+                        "round",
+                        "tube"
+                      ]
                     },
-                    "filled": {
-                      "description": "false = 1px outline",
+                    "outline": {
+                      "description": "1px, on the shape's own edge",
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
+                    },
+                    "dither": {
                       "type": "boolean"
                     }
                   },
                   "required": [
                     "op",
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "color"
-                  ],
-                  "additionalProperties": false
+                    "kind",
+                    "points",
+                    "ramp"
+                  ]
                 },
                 {
                   "type": "object",
@@ -909,8 +928,10 @@
                       "type": "integer"
                     },
                     "color": {
-                      "type": "integer",
-                      "minimum": 0
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
                     }
                   },
                   "required": [
@@ -918,170 +939,7 @@
                     "x",
                     "y",
                     "color"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "dither"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "width": {
-                      "type": "integer"
-                    },
-                    "height": {
-                      "type": "integer"
-                    },
-                    "colorA": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "colorB": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "pattern": {
-                      "type": "string",
-                      "enum": [
-                        "checker",
-                        "bayer25",
-                        "bayer75"
-                      ]
-                    },
-                    "onlyNonZero": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "colorA",
-                    "colorB"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "shift"
-                    },
-                    "dx": {
-                      "type": "integer"
-                    },
-                    "dy": {
-                      "type": "integer"
-                    },
-                    "wrap": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "dx",
-                    "dy"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "blit"
-                    },
-                    "src": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Sprite to stamp"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "sx": {
-                      "type": "integer"
-                    },
-                    "sy": {
-                      "type": "integer"
-                    },
-                    "width": {
-                      "type": "integer"
-                    },
-                    "height": {
-                      "type": "integer"
-                    },
-                    "skipZero": {
-                      "type": "boolean"
-                    },
-                    "mapColors": {
-                      "description": "nearest: map to the closest colours in this palette",
-                      "type": "string",
-                      "enum": [
-                        "index",
-                        "nearest"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "src"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "mirror_x"
-                    },
-                    "from": {
-                      "type": "string",
-                      "enum": [
-                        "left",
-                        "right"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "op"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "mirror_y"
-                    },
-                    "from": {
-                      "type": "string",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "op"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
@@ -1091,8 +949,10 @@
                       "const": "outline"
                     },
                     "color": {
-                      "type": "integer",
-                      "minimum": 0
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
                     },
                     "corners": {
                       "description": "Include diagonals",
@@ -1102,149 +962,7 @@
                   "required": [
                     "op",
                     "color"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "sel_outline"
-                    },
-                    "map": {
-                      "type": "object",
-                      "propertyNames": {
-                        "type": "string"
-                      },
-                      "additionalProperties": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "description": "Neighbour colour -> outline colour"
-                    },
-                    "fallbackColor": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "corners": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "map",
-                    "fallbackColor"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "bevel"
-                    },
-                    "highlight": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "shadow": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "onlyIndex": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "highlight",
-                    "shadow"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "drop_shadow"
-                    },
-                    "color": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "dx": {
-                      "type": "integer"
-                    },
-                    "dy": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "color"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "panel"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "width": {
-                      "type": "integer"
-                    },
-                    "height": {
-                      "type": "integer"
-                    },
-                    "fill": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "outline": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "highlight": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "shadow": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "bottom": {
-                      "description": "Bottom shadow thickness (default 1; 0 = pressed)",
-                      "type": "integer"
-                    },
-                    "cut": {
-                      "description": "Corner cut (default 1)",
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "fill",
-                    "outline",
-                    "highlight",
-                    "shadow"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
@@ -1271,12 +989,11 @@
                     },
                     "key": {
                       "type": "object",
-                      "propertyNames": {
-                        "type": "string"
-                      },
                       "additionalProperties": {
-                        "type": "integer",
-                        "minimum": 0
+                        "type": [
+                          "integer",
+                          "string"
+                        ]
                       },
                       "description": "Char -> colour"
                     }
@@ -1285,163 +1002,151 @@
                     "op",
                     "rows",
                     "key"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 {
                   "type": "object",
                   "properties": {
                     "op": {
-                      "type": "string",
-                      "const": "text"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "text": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200,
-                      "description": "A-Z, 0-9 and .,!?:-+/'()=%<>*_; \"\\n\" for a new line"
-                    },
-                    "color": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "font": {
-                      "description": "Letter size (default 3x5)",
                       "type": "string",
                       "enum": [
-                        "3x5",
-                        "5x7"
+                        "rounded_rect",
+                        "shade",
+                        "texture",
+                        "gradient",
+                        "dither",
+                        "shift",
+                        "blit",
+                        "sel_outline",
+                        "bevel",
+                        "drop_shadow",
+                        "panel",
+                        "text",
+                        "mirror_x",
+                        "mirror_y",
+                        "replace",
+                        "clear"
                       ]
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "x",
-                    "y",
-                    "text",
-                    "color"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "gradient"
-                    },
-                    "x": {
-                      "type": "integer"
-                    },
-                    "y": {
-                      "type": "integer"
-                    },
-                    "width": {
-                      "type": "integer"
-                    },
-                    "height": {
-                      "type": "integer"
-                    },
-                    "colors": {
-                      "minItems": 2,
-                      "maxItems": 16,
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "minimum": 0
-                      },
-                      "description": "Start to end (centre outwards when radial)"
-                    },
-                    "direction": {
-                      "type": "string",
-                      "enum": [
-                        "down",
-                        "up",
-                        "right",
-                        "left",
-                        "radial"
-                      ]
-                    },
-                    "dither": {
-                      "description": "Blend bands with ordered dithering (default true)",
-                      "type": "boolean"
-                    },
-                    "onlyNonZero": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "colors"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "replace"
-                    },
-                    "from": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "to": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "from",
-                    "to"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "op": {
-                      "type": "string",
-                      "const": "clear"
                     }
                   },
                   "required": [
                     "op"
                   ],
-                  "additionalProperties": false
+                  "description": "Fields by op (? = optional). rounded_rect: x, y, width, height, radius, color, filled? (boolean, false = 1px border); shade: ramp (dark to light; other colours stay), by (-1 = one ramp place darker, 1 = lighter), kind? (ellipse|polygon|blob|stroke, limit it to a shape: kind, points, widths as in shape), points?, widths?; texture: pattern (wood|weave), ramp (dark to light; varies pixels already in it, so draw the part first), size? (plank or strand width), direction? (horizontal|vertical), seed? (moves the grain); gradient: x, y, width, height, colors (Start to end (centre outwards when radial)), direction? (down|up|right|left|radial), dither? (boolean, Blend bands with ordered dithering (default true)), onlyNonZero? (boolean); dither: x, y, width, height, colorA, colorB, pattern? (checker|bayer25|bayer75), onlyNonZero? (boolean); shift: dx, dy, wrap? (boolean); blit: src (Sprite to stamp; \".\" = this image as it was before the call), x?, y?, sx?, sy?, width?, height?, skipZero? (boolean), mapColors? (index|nearest, nearest: map to the closest colours in this palette), flip? (h|v), rotate? (90, 180 or 270 clockwise, after flip); sel_outline: map ({neighbour colour: outline colour}), fallbackColor, corners? (boolean); bevel: highlight, shadow, onlyIndex?; drop_shadow: color, dx?, dy?; panel: x, y, width, height, fill, outline, highlight, shadow, bottom? (Bottom shadow thickness (default 1; 0 = pressed)), cut? (Corner cut (default 1)); text: x, y, text (A-Z, 0-9 and .,!?:-+/'()=%<>*_; \"\\n\" for a new line), color, font? (3x5|5x7, Letter size (default 3x5)); mirror_x: from? (left|right); mirror_y: from? (top|bottom); replace: from, to; clear: "
                 }
               ]
+            },
+            "description": "Any step also takes clip {last?, rect?, colors?}: change only pixels inside the last part drawn in this call (last: true, within its outline), a rect [x, y, width, height] and/or on these colours (0 = behind the art). And id: a name for changing it later with edits; steps of one part can share it."
+          },
+          "edits": {
+            "description": "Change steps drawn earlier; all the saved steps are then redrawn, before any new steps",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A step's id, or \"#n\": its number in preview's recipe"
+                },
+                "change": {
+                  "description": "New values for its fields; null drops one",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "move": {
+                  "description": "[dx, dy]",
+                  "type": "array",
+                  "items": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ],
+                  "additionalItems": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "remove": {
+                  "type": "boolean"
+                },
+                "frame": {
+                  "description": "Only in this frame, to pose several in one call",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
             }
           },
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
+          },
+          "frames": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "Instead of frame: several at once, e.g. [0, 2] or \"all\""
+          },
+          "offsets": {
+            "description": "[dx, dy] for each of frames: moves the new steps there, or without steps the whole layer, e.g. for a bob",
+            "minItems": 1,
+            "maxItems": 256,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "additionalItems": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
           },
           "layer": {
             "description": "Layer index; required when there are several",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
+          },
+          "light": {
+            "description": "Where shape steps are lit from (default top-left)",
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top",
+              "top-right",
+              "left",
+              "right",
+              "bottom-left",
+              "bottom",
+              "bottom-right"
+            ]
           },
           "tile": {
             "description": "Tilesets: draw inside this tile, with (0, 0) at its top-left",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           },
           "mask": {
             "description": "Only change pixels inside the rect and/or of these colours",
@@ -1469,12 +1174,13 @@
                 "maxItems": 4
               },
               "colors": {
-                "description": "Only pixels that had these colours",
                 "minItems": 1,
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "minimum": 0
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 }
               }
             },
@@ -1482,8 +1188,7 @@
           }
         },
         "required": [
-          "path",
-          "steps"
+          "path"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
@@ -1815,8 +1520,7 @@
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           }
         },
         "required": [
@@ -1836,7 +1540,7 @@
     },
     {
       "name": "preview",
-      "description": "Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting.",
+      "description": "Look at a sprite: returns a zoomed image with a pixel grid. Check every change this way before exporting; use review to judge it and against to see whether a change helped.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1870,8 +1574,20 @@
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
+          },
+          "review": {
+            "description": "Also show it at 1x, 2x, 3x, in greyscale, as a silhouette, and on light and dark",
+            "type": "boolean"
+          },
+          "against": {
+            "description": "Compare side by side with another sprite, or \"previous\" (before the last change)",
+            "type": "string",
+            "minLength": 1
+          },
+          "recipe": {
+            "description": "Also list its saved drawing steps, to change with draw's edits",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1949,7 +1665,7 @@
     },
     {
       "name": "lint_sprite",
-      "description": "Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK).",
+      "description": "Check a sprite for 1px orphan pixels, fill ratio, colour count, and luminance contrast. Read-only; checks every frame unless frame is set and returns metrics plus warnings (or Status: OK), and hints: possible noise, jagged edges, outline gaps, cut-off art and slips between frames, which are sometimes intended.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1961,8 +1677,17 @@
           "frame": {
             "description": "Frame to check (default: every frame)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
+          },
+          "others": {
+            "description": "Rest of the set: hints at sprites with nearly the same silhouette",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "required": [
@@ -1982,7 +1707,7 @@
     },
     {
       "name": "edit_frames",
-      "description": "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on a frame with draw's frame.",
+      "description": "Animation frames: add (blank), duplicate, delete, move, timing (durationMs; all frames if no frame), tag (name a range of frames), untag. Draw on frames with draw's frame or frames.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2135,7 +1860,7 @@
     },
     {
       "name": "preview_animation",
-      "description": "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG plus frame summary; when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
+      "description": "Render an animation strip with every frame (or one tag's frames in play order) side by side and onion-skinning. Returns an inline PNG, a frame summary and motion hints (loop jumps, feet off the ground line, parts that change size or colour); when gifPath is set, also writes/overwrites an animated GIF. Errors on unknown tag.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2777,8 +2502,7 @@
           "frame": {
             "description": "Frame index (default 0)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 4096
+            "minimum": 0
           }
         },
         "required": [
@@ -3311,5 +3035,5 @@
       }
     }
   ],
-  "version": "2.1.0"
+  "version": "2.2.0"
 }

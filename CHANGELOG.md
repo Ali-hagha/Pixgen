@@ -5,6 +5,8 @@ and Pixgen uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
 ### Added
 
 - `shape` draw step: builds one part and lights it. Kinds are `ellipse`, `polygon`, `blob` (a smooth closed curve through
@@ -52,6 +54,11 @@ and Pixgen uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fix. It ends with a short worked example.
 - The server instructions and that prompt ask for at least two look-and-fix passes, a check at game size, and a
   comparison after redrawing.
+
+### Fixed
+
+- `preview` accepts `review` and `against` together.
+- `pixmap` keys may map `.` or a space to 0, which leaves the pixel unchanged, as it does without the key.
 
 ## [2.1.0] - 2026-12-20
 
@@ -194,7 +201,8 @@ First public release.
 - CLI with `--root`, `--strict-root`, `--version` and `--help`, plus `PIXGEN_ROOT`, `PIXGEN_STRICT_ROOT` and
   `pixgen.config.json`.
 
-[Unreleased]: https://github.com/Ali-hagha/Pixgen/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/Ali-hagha/Pixgen/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Ali-hagha/Pixgen/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Ali-hagha/Pixgen/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ali-hagha/Pixgen/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/Ali-hagha/Pixgen/compare/v1.0.0...v1.1.0
