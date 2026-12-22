@@ -196,20 +196,20 @@ for (let i = 0; i < RPG_ORDER.length; i++) {
 
 // 4. Sprite stack showcase on the right half (rendered with renderStackFrames)
 const lighthouse = renderStackFrames(await loadSliceStack("examples/lighthouse/slices"), [32], {
-  layerSpacing: 1.5,
-  yScale: 0.75,
+  layerSpacing: 1,
+  yScale: 0.72,
   background: "transparent",
   groundShadow: true,
 });
 const sportsCar = renderStackFrames(await loadSliceStack("examples/sports-car/slices"), [135], {
   layerSpacing: 1,
-  yScale: 0.75,
+  yScale: 0.72,
   background: "transparent",
   groundShadow: true,
 });
 const policeCar = renderStackFrames(await loadSliceStack("examples/police-car/slices"), [220], {
   layerSpacing: 1.25,
-  yScale: 0.75,
+  yScale: 0.72,
   background: "transparent",
   groundShadow: true,
 });
@@ -220,25 +220,25 @@ strokeRect(164, 14, 142, 132, BORDER);
 drawTextScaled("SPRITE STACKS", 172, 20, LIGHT, "3x5", 1);
 fillRect(172, 27, 126, 1, BORDER);
 
-// Lighthouse (right)
+// Lighthouse (right, cleanly framed inside the stage)
 const lhX = 248;
-const lhY = 48;
-drawShadowEllipse(lhX + Math.floor(lighthouse.width / 2), lhY + lighthouse.height - 6, 18, 5);
+const lhY = 36;
+drawShadowEllipse(lhX + Math.floor(lighthouse.width / 2), lhY + lighthouse.height - 8, 17, 5);
 blitRgba(lighthouse.frames[0], lighthouse.width, lighthouse.height, lhX, lhY);
 
 // Sports car (upper-left of stack stage)
 const scX = 176;
-const scY = 34;
+const scY = 35;
 drawShadowEllipse(scX + Math.floor(sportsCar.width / 2), scY + sportsCar.height - 10, 26, 8);
 blitRgba(sportsCar.frames[0], sportsCar.width, sportsCar.height, scX, scY);
 
-// Police car (lower-center of stack stage)
-const pcX = 202;
-const pcY = 94;
+// Police car (lower-left of stack stage)
+const pcX = 192;
+const pcY = 92;
 drawShadowEllipse(pcX + Math.floor(policeCar.width / 2), pcY + policeCar.height - 5, 16, 5);
 blitRgba(policeCar.frames[0], policeCar.width, policeCar.height, pcX, pcY);
 
-// Bottom-right caption inside the frame
+// Bottom caption inside the frame, clear of the lighthouse base
 drawTextScaled("GITHUB.COM/ALI-HAGHA/PIXGEN", 172, 136, rgb("#566c86"), "3x5", 1);
 
 // 5. Upscale 4x to 1280x640 PNG

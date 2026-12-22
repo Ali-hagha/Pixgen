@@ -1,0 +1,13 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"3d9e3081c132f462", "calls": [
+      { "steps": [
+        {"op":"panel","x":0,"y":0,"width":24,"height":24,"fill":9,"outline":1,"highlight":11,"shadow":16,"bottom":2,"cut":1},
+        {"op":"rounded_rect","x":2,"y":2,"width":20,"height":20,"radius":1,"color":5,"filled":false},
+        {"op":"pixels","pixels":[[2,2,13],[21,2,4],[2,21,4],[21,21,4],[3,3,1],[20,3,1],[3,20,1],[20,20,1]]}
+      ] }
+    ] }
+  ]
+}

@@ -171,7 +171,7 @@
   },
   "meta": {
     "app": "pixgen",
-    "version": "2.0.0",
+    "version": "2.2.0",
     "image": "hero.png",
     "format": "RGBA8888",
     "size": {

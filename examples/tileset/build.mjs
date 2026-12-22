@@ -12,60 +12,70 @@ const dir = fileURLToPath(new URL(".", import.meta.url));
 const server = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
 
 const T = 32; // tile size
-const WATER_BG = "#2F7FB8";
+const WATER_BG = "#1D5E8C";
 
+// Hue-shifted coastal palette: cool teal shadows, warm sunlit yellow-green highlights,
+// terracotta-umber cliffs, and layered turquoise surf transitioning into deep ocean.
 const PALETTE = [
-  "#00000000", // 0 transparent (ocean background #2F7FB8)
-  "#18262E", // 1 deep outline
-  "#3898C4", // 2 shallow water halo
-  "#7CD6E8", // 3 coastal surf tint
-  "#E3F7FA", // 4 sea foam crest
-  "#266B47", // 5 deep grass shadow
-  "#3A8E52", // 6 grass dark
-  "#53B05B", // 7 grass mid
-  "#7ED167", // 8 grass light
-  "#B5E87E", // 9 grass highlight
-  "#4A3528", // 10 cliff dark crevice
-  "#6E4F3A", // 11 cliff earth shadow
-  "#966B4C", // 12 cliff earth mid
-  "#B98963", // 13 cliff earth light
-  "#6E7B82", // 14 pebble dark
-  "#9EAAB0", // 15 pebble light
-  "#F5E9B8", // 16 pale wildflower
-  "#F0A948", // 17 flower center
+  "#00000000", // 0 transparent (ocean background #1D5E8C)
+  "#17242E", // 1 deep coastal outline
+  "#2674A3", // 2 coastal drop-off blue
+  "#339CC2", // 3 shallow turquoise water
+  "#7ADBF0", // 4 surf ripple tint
+  "#EAF9FC", // 5 sea foam crest
+  "#215D43", // 6 deep grass shadow (cool teal-green)
+  "#30824E", // 7 grass dark
+  "#4AA855", // 8 grass mid
+  "#77CE5E", // 9 grass light
+  "#B6E875", // 10 grass highlight (warm lime)
+  "#422B22", // 11 cliff deep crevice
+  "#664331", // 12 cliff earth shadow
+  "#8F6042", // 13 cliff earth mid
+  "#B88358", // 14 cliff earth light
+  "#D9AB77", // 15 cliff sunlit edge
+  "#5D6E7A", // 16 pebble dark
+  "#9BAAB5", // 17 pebble light
+  "#FFF2CC", // 18 daisy petal
+  "#F0A93E", // 19 flower gold center
+  "#E05E5E", // 20 poppy red petal
+  "#9C2E3E", // 21 poppy shadow
 ];
 
 const OUTLINE = 1;
-const SHALLOW = 2;
-const SURF = 3;
-const FOAM = 4;
-const GRASS_SHADOW = 5;
-const GRASS_DARK = 6;
-const GRASS_MID = 7;
-const GRASS_LIGHT = 8;
-const GRASS_HI = 9;
-const CLIFF_CREVICE = 10;
-const CLIFF_DARK = 11;
-const CLIFF_MID = 12;
-const CLIFF_LIGHT = 13;
-const PEBBLE_DARK = 14;
-const PEBBLE_LIGHT = 15;
-const FLOWER_WHITE = 16;
-const FLOWER_GOLD = 17;
+const WATER_MID = 2;
+const SHALLOW = 3;
+const SURF = 4;
+const FOAM = 5;
+const GRASS_SHADOW = 6;
+const GRASS_DARK = 7;
+const GRASS_MID = 8;
+const GRASS_LIGHT = 9;
+const GRASS_HI = 10;
+const CLIFF_CREVICE = 11;
+const CLIFF_DARK = 12;
+const CLIFF_MID = 13;
+const CLIFF_LIGHT = 14;
+const CLIFF_HI = 15;
+const PEBBLE_DARK = 16;
+const PEBBLE_LIGHT = 17;
+const FLOWER_WHITE = 18;
+const FLOWER_GOLD = 19;
+const FLOWER_RED = 20;
+const FLOWER_RED_SH = 21;
 
-// Deterministic hash for seamless micro-texture
+// Deterministic hash for natural clustered grass variation
 function hash(x, y) {
   let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
   h = ((h ^ (h >>> 13)) * 1274126177) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-// Shared velvety grass texture so adjacent tiles blend seamlessly with no visible grid
+// Soft velvety meadow grass that blends seamlessly across tiles without a visible grid
 function baseGrassColor(x, y) {
   const h = hash(x, y) % 100;
-  // Subtle micro-blades and gentle tonal breakup without bold repeating blotches
-  if (h < 10) return GRASS_DARK;
-  if (h > 90) return GRASS_LIGHT;
+  // Subtle micro-texture mostly in GRASS_MID so tile seams disappear completely
+  if (h < 7) return GRASS_DARK;
+  if (h > 93) return GRASS_LIGHT;
   return GRASS_MID;
 }
 
@@ -77,70 +87,82 @@ function set(g, x, y, c) {
   if (x >= 0 && x < T && y >= 0 && y < T) g[y][x] = c;
 }
 
-// Small decorative details placed safely inside the interior so they never collide with edges
+const isGrass = (c) => c >= GRASS_SHADOW && c <= GRASS_HI;
+
+// Tiny grass tufts placed lightly so islands feel lush without loud repetition
 const GRASS_TUFTS = [
-  [6, 11],
-  [23, 9],
-  [12, 18],
-  [25, 16],
+  [8, 12],
+  [23, 10],
 ];
 
-const FLOWERS = [{ x: 16, y: 12, petal: FLOWER_WHITE, center: FLOWER_GOLD }];
+// Gentle single wildflowers placed only on distinct pieces (never stamped onto every fill tile)
+const SINGLE_FLOWERS = [
+  { x: 11, y: 12, petal: FLOWER_WHITE, center: FLOWER_GOLD, shadow: GRASS_DARK },
+  { x: 22, y: 14, petal: FLOWER_RED, center: FLOWER_GOLD, shadow: FLOWER_RED_SH },
+];
 
-const PEBBLES = [[20, 16]];
+const PEBBLES = [[18, 15]];
 
-function stampInteriorDetails(g) {
+function stampInteriorDetails(g, withFlowers = false) {
   for (const [tx, ty] of GRASS_TUFTS) {
-    if (g[ty]?.[tx] >= GRASS_SHADOW && g[ty]?.[tx] <= GRASS_HI) {
-      set(g, tx, ty, GRASS_HI);
-      set(g, tx - 1, ty + 1, GRASS_LIGHT);
+    if (isGrass(g[ty]?.[tx]) && isGrass(g[ty + 1]?.[tx])) {
+      set(g, tx, ty, GRASS_LIGHT);
+      set(g, tx - 1, ty + 1, GRASS_DARK);
+      set(g, tx, ty + 1, GRASS_MID);
       set(g, tx + 1, ty + 1, GRASS_DARK);
-      set(g, tx, ty + 1, GRASS_LIGHT);
     }
   }
-  for (const f of FLOWERS) {
-    if (g[f.y]?.[f.x] >= GRASS_SHADOW && g[f.y]?.[f.x] <= GRASS_HI) {
-      set(g, f.x, f.y, f.center);
-      set(g, f.x - 1, f.y, f.petal);
-      set(g, f.x + 1, f.y, f.petal);
-      set(g, f.x, f.y - 1, f.petal);
-      set(g, f.x, f.y + 1, f.petal);
-      set(g, f.x, f.y + 2, GRASS_DARK);
+  if (withFlowers) {
+    for (const f of SINGLE_FLOWERS) {
+      if (isGrass(g[f.y]?.[f.x]) && isGrass(g[f.y + 1]?.[f.x])) {
+        set(g, f.x, f.y, f.center);
+        set(g, f.x - 1, f.y, f.petal);
+        set(g, f.x + 1, f.y, f.petal);
+        set(g, f.x, f.y - 1, f.petal);
+        set(g, f.x, f.y + 1, f.shadow ?? f.petal);
+        set(g, f.x, f.y + 2, GRASS_SHADOW);
+      }
     }
   }
   for (const [px, py] of PEBBLES) {
-    if (g[py]?.[px] >= GRASS_SHADOW && g[py]?.[px] <= GRASS_HI) {
+    if (withFlowers && isGrass(g[py]?.[px]) && isGrass(g[py + 1]?.[px + 1])) {
       set(g, px, py, PEBBLE_LIGHT);
       set(g, px + 1, py, PEBBLE_LIGHT);
+      set(g, px + 2, py, PEBBLE_DARK);
       set(g, px, py + 1, PEBBLE_DARK);
       set(g, px + 1, py + 1, PEBBLE_DARK);
+      set(g, px + 1, py + 2, GRASS_SHADOW);
     }
   }
 }
 
-// Scalloped overhang depth along x (repeats cleanly across tile width)
+// Scalloped hanging grass lip along x (repeats cleanly across tile width)
 function overhangY(x) {
-  const wave = [22, 22, 23, 23, 22, 21, 21, 22, 22, 23, 23, 22, 22, 21, 22, 22];
+  const wave = [20, 21, 21, 22, 22, 21, 20, 20, 21, 22, 22, 21, 20, 20, 21, 21];
   return wave[x % wave.length];
 }
 
-// Layered rocky/earthy cliff color at (x, y) below the grass overhang
+// Stratified rocky/earthy cliff color at (x, y) below the overhanging turf
 function cliffColor(x, y, lipY) {
   const dy = y - lipY;
-  if (dy === 1) return CLIFF_CREVICE;
-  if (y === 29) return CLIFF_CREVICE;
-  // Vertical rock fissures spaced regularly so tiles tile horizontally
-  const fissure = (x === 7 || x === 23) && dy >= 2 && dy <= 5;
-  const fissure2 = x === 15 && dy >= 3 && dy <= 6;
-  if (fissure || fissure2) return CLIFF_CREVICE;
+  if (dy === 1) return CLIFF_CREVICE; // cast shadow right under the turf lip
+  if (y === 28) return CLIFF_CREVICE; // wet waterline under-edge
 
-  // Scattered cliff pebbles
-  if ((x === 10 && y === 26) || (x === 26 && y === 25)) return PEBBLE_LIGHT;
-  if ((x === 11 && y === 26) || (x === 27 && y === 25)) return PEBBLE_DARK;
+  // Vertical rock fissures spaced regularly so adjacent tiles connect naturally
+  const fissure = (x === 6 || x === 22) && dy >= 2 && dy <= 6;
+  const fissure2 = x === 14 && dy >= 3 && dy <= 6;
+  const fissure3 = x === 29 && dy >= 2 && dy <= 4;
+  if (fissure || fissure2 || fissure3) return CLIFF_CREVICE;
 
-  if (dy === 2) return (x + y) % 5 === 0 ? CLIFF_MID : CLIFF_LIGHT;
-  if (dy >= 5) return CLIFF_DARK;
-  return hash(x, y) % 7 === 0 ? CLIFF_DARK : CLIFF_MID;
+  // Embedded rounded stone pebbles along the cliff strata
+  if ((x === 9 && y === 24) || (x === 25 && y === 24)) return PEBBLE_LIGHT;
+  if ((x === 10 && y === 24) || (x === 26 && y === 24)) return PEBBLE_DARK;
+
+  // Horizontal sunlit top band, mid earth, and cool damp lower edge
+  if (dy === 2) return hash(x, y) % 4 === 0 ? CLIFF_LIGHT : CLIFF_HI;
+  if (dy === 3) return (x + y) % 5 === 0 ? CLIFF_MID : CLIFF_LIGHT;
+  if (dy >= 6) return CLIFF_DARK;
+  return hash(x, y) % 6 === 0 ? CLIFF_DARK : CLIFF_MID;
 }
 
 // Signed distance to a rounded rectangle inside [pad..T-1-pad]
@@ -155,7 +177,7 @@ function isInsideRounded(x, y, padX, padY, r) {
   return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r + 0.35;
 }
 
-// Add crisp 1px dark outline + subtle surf/foam halo around land pixels
+// Add crisp 1px dark coastal outline + layered turquoise surf & sea foam rings
 function addShoreline(g, maskFn) {
   const land = Array.from({ length: T }, (_, y) => Array.from({ length: T }, (_, x) => maskFn(x, y)));
   const dist = (x, y) => {
@@ -179,43 +201,48 @@ function addShoreline(g, maskFn) {
       if (d <= 1.01) {
         set(g, x, y, OUTLINE);
       } else if (d <= 1.95) {
-        // Crisp sea foam crest strongest along the bottom edge
-        if (y >= 29 || (x + y) % 5 === 0) set(g, x, y, FOAM);
+        // Bright crisp sea foam strongest along the southern shoreline and broken along other rims
+        const bottomWave = y >= 29 && x % 4 !== 0;
+        const speckle = (x + y * 2) % 6 === 0;
+        if (bottomWave || speckle) set(g, x, y, FOAM);
         else set(g, x, y, SURF);
-      } else if (d <= 2.75) {
+      } else if (d <= 2.65) {
         set(g, x, y, SHALLOW);
+      } else if (d <= 3.15) {
+        set(g, x, y, WATER_MID);
       }
     }
   }
   return land;
 }
 
-// Piece 0: single (lone rounded island with overhang, cliff, and water foam)
+// Piece 0: single (lone rounded island with lush overhang, cliff, and layered surf)
 function buildSingle() {
   const g = makeGrid();
-  const mask = (x, y) => isInsideRounded(x, y, 3, 3, 7);
+  const mask = (x, y) => isInsideRounded(x, y, 3, 3, 8);
   const land = addShoreline(g, mask);
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
       if (!land[y][x]) continue;
-      const lipY = Math.min(overhangY(x) - 1, 22);
+      const lipY = Math.min(overhangY(x) - 1, 20);
       if (y > lipY) {
         set(g, x, y, cliffColor(x, y, lipY));
       } else if (y === lipY) {
         set(g, x, y, GRASS_SHADOW);
       } else if (y === lipY - 1) {
-        set(g, x, y, GRASS_DARK);
+        set(g, x, y, hash(x, y) % 3 === 0 ? GRASS_MID : GRASS_DARK);
       } else {
         let c = baseGrassColor(x, y);
-        // Sunlit top rim
+        // Sunlit top-left rim, cool shadow right edge
         if (y === 3 || !land[y - 1]?.[x]) c = GRASS_HI;
         else if (y === 4 || !land[y - 2]?.[x]) c = GRASS_LIGHT;
-        else if (!land[y][x - 1] || !land[y][x + 1]) c = GRASS_DARK;
+        else if (!land[y][x - 1]) c = GRASS_LIGHT;
+        else if (!land[y][x + 1]) c = GRASS_DARK;
         set(g, x, y, c);
       }
     }
   }
-  stampInteriorDetails(g);
+  stampInteriorDetails(g, true);
   return g;
 }
 
@@ -233,7 +260,7 @@ function buildHorizontal() {
       } else if (y === lipY) {
         set(g, x, y, GRASS_SHADOW);
       } else if (y === lipY - 1) {
-        set(g, x, y, GRASS_DARK);
+        set(g, x, y, hash(x, y) % 3 === 0 ? GRASS_MID : GRASS_DARK);
       } else {
         let c = baseGrassColor(x, y);
         if (y === 3) c = GRASS_HI;
@@ -256,9 +283,10 @@ function buildVertical() {
     for (let x = 0; x < T; x++) {
       if (!land[y][x]) continue;
       let c = baseGrassColor(x, y);
-      if (x === 3) c = GRASS_LIGHT;
-      else if (x === 28) c = GRASS_DARK;
-      else if (x === 27 && hash(x, y) % 3 === 0) c = GRASS_DARK;
+      if (x === 3) c = GRASS_HI;
+      else if (x === 4) c = GRASS_LIGHT;
+      else if (x === 28) c = GRASS_SHADOW;
+      else if (x === 27) c = GRASS_DARK;
       set(g, x, y, c);
     }
   }
@@ -282,7 +310,6 @@ function buildFill() {
 function buildInner() {
   const g = makeGrid();
   const cut = (x, y) => {
-    // Carve smooth concave water pockets at all 4 corners
     const corners = [
       [0, 0],
       [T - 1, 0],
@@ -290,7 +317,7 @@ function buildInner() {
       [T - 1, T - 1],
     ];
     for (const [cx, cy] of corners) {
-      if (Math.hypot(x - cx, y - cy) < 3.4) return true;
+      if (Math.hypot(x - cx, y - cy) < 3.6) return true;
     }
     return false;
   };
@@ -299,14 +326,13 @@ function buildInner() {
     for (let x = 0; x < T; x++) {
       if (!land[y][x]) continue;
       let c = baseGrassColor(x, y);
-      // Add subtle grass shadow & highlight around inner corners
       const dTL = Math.hypot(x, y);
       const dTR = Math.hypot(T - 1 - x, y);
       const dBL = Math.hypot(x, T - 1 - y);
       const dBR = Math.hypot(T - 1 - x, T - 1 - y);
-      if (dTL < 5.0 || dTR < 5.0) c = GRASS_LIGHT;
-      if (dBL < 5.0 || dBR < 5.0) {
-        c = y >= 28 ? CLIFF_DARK : GRASS_SHADOW;
+      if (dTL < 5.2 || dTR < 5.2) c = GRASS_LIGHT;
+      if (dBL < 5.4 || dBR < 5.4) {
+        c = y >= 27 ? CLIFF_DARK : GRASS_SHADOW;
       }
       set(g, x, y, c);
     }
@@ -374,9 +400,9 @@ try {
   console.log(
     await call("preview_tiling", {
       path: SET,
-      mapWidth: 20,
-      mapHeight: 12,
-      seed: 7,
+      mapWidth: 14,
+      mapHeight: 9,
+      seed: 4,
       scale: 1,
       background: WATER_BG,
       outPath: "map.png",

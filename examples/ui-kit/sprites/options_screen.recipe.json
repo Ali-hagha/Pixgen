@@ -1,0 +1,35 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"8b6c217f400d6b3c", "calls": [
+      { "steps": [
+        {"op":"gradient","x":0,"y":0,"width":128,"height":84,"colors":[9,1],"direction":"down"},
+        {"op":"rounded_rect","x":7,"y":6,"width":116,"height":73,"radius":2,"color":1},
+        {"op":"panel","x":5,"y":4,"width":118,"height":73,"fill":14,"outline":1,"highlight":13,"shadow":15,"bottom":3},
+        {"op":"panel","x":9,"y":8,"width":110,"height":14,"fill":16,"outline":1,"highlight":15,"shadow":1,"bottom":0},
+        {"op":"text","x":43,"y":11,"text":"OPTIONS","color":13,"font":"5x7"},
+        {"op":"line","x1":10,"y1":21,"x2":117,"y2":21,"color":5},
+        {"op":"rounded_rect","x":10,"y":25,"width":108,"height":29,"radius":1,"color":13},
+        {"op":"rounded_rect","x":10,"y":25,"width":108,"height":29,"radius":1,"color":15,"filled":false},
+        {"op":"line","x1":66,"y1":29,"x2":66,"y2":50,"color":14},
+        {"op":"blit","src":"sprites/checkbox_on.pxdef.json","x":14,"y":28},
+        {"op":"text","x":29,"y":30,"text":"SOUND","color":1,"font":"5x7"},
+        {"op":"blit","src":"sprites/checkbox_off.pxdef.json","x":14,"y":41},
+        {"op":"text","x":29,"y":43,"text":"SHAKE","color":1,"font":"5x7"},
+        {"op":"text","x":71,"y":29,"text":"VOL","color":1,"font":"5x7"},
+        {"op":"text","x":99,"y":31,"text":"75%","color":10,"font":"3x5"},
+        {"op":"rounded_rect","x":71,"y":43,"width":42,"height":6,"radius":1,"color":16},
+        {"op":"rounded_rect","x":71,"y":43,"width":42,"height":6,"radius":1,"color":1,"filled":false},
+        {"op":"rect","x":72,"y":44,"width":29,"height":4,"color":7},
+        {"op":"line","x1":72,"y1":44,"x2":100,"y2":44,"color":6},
+        {"op":"line","x1":72,"y1":47,"x2":100,"y2":47,"color":8},
+        {"op":"blit","src":"sprites/slider_knob.pxdef.json","x":98,"y":40},
+        {"op":"panel","x":18,"y":58,"width":40,"height":14,"fill":10,"outline":1,"highlight":11,"shadow":9,"bottom":2},
+        {"op":"text","x":33,"y":60,"text":"OK","color":13,"font":"5x7"},
+        {"op":"panel","x":70,"y":58,"width":40,"height":14,"fill":15,"outline":1,"highlight":14,"shadow":16,"bottom":2},
+        {"op":"text","x":79,"y":60,"text":"BACK","color":13,"font":"5x7"}
+      ] }
+    ] }
+  ]
+}

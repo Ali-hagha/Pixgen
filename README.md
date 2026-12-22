@@ -10,39 +10,37 @@ An MCP server for authoring indexed pixel art and exporting production-ready spr
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/police-car/police_car.gif" alt="A pixel-art police car turning in a full circle" width="230">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="230">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/lighthouse/lighthouse.gif" alt="A red-and-white pixel-art lighthouse on a rocky outcrop with a glowing rotating beacon" width="230">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/lighthouse/lighthouse.gif" alt="A red-and-white pixel-art lighthouse on a rocky outcrop with a glowing rotating beacon" width="210">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/sports-car/sports_car.gif" alt="A red pixel-art sports car with white stripes turning in a full circle" width="225">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A 32x32 pixel-art adventurer walking across 8 frames with a waving red scarf" width="190">
   <br>
-  <em>Flat 2D slice layers stacked into turning sprites — see the <a href="examples/police-car">police car</a>, <a href="examples/sports-car">sports car</a>, and <a href="examples/lighthouse">lighthouse</a>.</em>
+  <em>Turning sprite stacks and layered animation — see the <a href="examples/lighthouse">lighthouse</a>, <a href="examples/sports-car">sports car</a>, <a href="examples/police-car">police car</a>, and 8-frame <a href="examples/walk-cycle">walk cycle</a>.</em>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/rpg-kit/sheet.png" alt="A 6x2 grid of 16x16 pixel-art RPG icons including sword, shield, potions, heart, gem, coin, key, chests, and slime" width="520">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/rpg-kit/ui_panel.png" alt="A 24x24 bevelled RPG dialog panel zoomed to 8x with cyan 9-slice guide lines" width="166">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/sheet.png" alt="A pixel-art eggplant, axe, frog, wizard and stone well" width="600">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/frog_idle.gif" alt="A pixel-art frog breathing and blinking" width="124">
   <br>
-  <em>Flat 2D sprites, colour-swapped potion variants, and a 9-slice UI panel from the <a href="examples/rpg-kit">RPG kit</a> using the built-in <code>sweetie16</code> palette.</em>
+  <em>Sprites <a href="examples/draw-by-parts">drawn by parts</a>: lit, outlined steps you can move or edit later, plus an idle animation posed in one call.</em>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/sheet.png" alt="A pixel-art eggplant, axe, frog, wizard and stone well" width="640">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/draw-by-parts/frog_idle.gif" alt="A pixel-art frog breathing and blinking" width="120">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/rpg-kit/sheet.png" alt="A 6x2 grid of 16x16 pixel-art RPG icons including sword, shield, potions, heart, gem, coin, key, chests, and slime" width="660">
   <br>
-  <em>Sprites <a href="examples/draw-by-parts">drawn by parts</a>: each part is one lit, outlined step that can be changed later.</em>
+  <em>Flat 16x16 sprites and colour-swapped potion variants from the <a href="examples/rpg-kit">RPG kit</a> using the built-in <code>sweetie16</code> palette.</em>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/walk-cycle/walk.gif" alt="A 32x32 pixel-art adventurer walking across 8 frames" width="160">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of detailed 32x32 autotiled coastal grass islands in water" width="320">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/ui-kit/options_screen.png" alt="A pixel-art options screen with checkboxes, a slider and buttons" width="288">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/tileset/map.png" alt="A random map of detailed 32x32 autotiled coastal grass islands with cliffs and surf foam" width="380">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/ui-kit/options_screen.png" alt="A pixel-art options screen with bold checkboxes, a glossy volume slider, and 5x7 typography" width="340">
   <br>
-  <em>An 8-frame <a href="examples/walk-cycle">walk cycle</a> on three layers, a 32x32 <a href="examples/tileset">autotiling tileset</a>, and a <a href="examples/ui-kit">9-slice UI kit</a>.</em>
+  <em>A 32x32 coastal <a href="examples/tileset">autotiling tileset</a> and a 9-slice <a href="examples/ui-kit">UI kit</a> stretched into an options screen.</em>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/agent-loop/agent_loop.gif" alt="Five steps of an agent drawing a potion: an empty canvas, a flat red potion, the preview flagged as flat, the fixed potion with outline and shading, and the export" width="384">
+  <img src="https://raw.githubusercontent.com/Ali-hagha/Pixgen/main/examples/agent-loop/agent_loop.gif" alt="Five steps of an agent drawing a potion in v2.2: empty 24x24 canvas, flat draft shapes, review with silhouette and value checks, redraw with lit parts and changed-pixel diff, and final 1x PNG export" width="480">
   <br>
-  <em>The loop an agent runs: draw, look at the preview, fix, export. Every frame is real tool output (<a href="examples/agent-loop">agent-loop example</a>).</em>
+  <em>The v2.2 loop an agent runs: create, draft, review, fix &amp; diff, export. Every frame is real tool output (<a href="examples/agent-loop">agent-loop example</a>).</em>
 </p>
 
 ## Why Pixgen?

@@ -2,8 +2,8 @@
   "format": "pxdef",
   "version": 1,
   "name": "checkbox_on",
-  "width": 9,
-  "height": 9,
+  "width": 11,
+  "height": 11,
   "paletteProfile": "preset:sweetie16",
   "slice9": [
     3,
@@ -31,14 +31,16 @@
     "#333C57FF"
   ],
   "rows": [
-    ".1111111.",
-    "1FFFFFFF1",
-    "1FDDDD7D1",
-    "1FDDD7DD1",
-    "1F7D7DDD1",
-    "1FD7DDDD1",
-    "1FDDDDDD1",
-    "1FDDDDDD1",
-    ".1111111."
+    ".111111111.",
+    "1EEEEEEEEE1",
+    "1EDDDDDDDD1",
+    "1EDDDDDD6D1",
+    "1EDDDDD67D1",
+    "1E7DDD67DD1",
+    "1E87D67DDD1",
+    "1ED877DDDD1",
+    "1EDD8DDDDD1",
+    "1EDDDDDDDD1",
+    ".111111111."
   ]
 }

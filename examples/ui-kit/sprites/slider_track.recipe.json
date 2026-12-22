@@ -1,0 +1,14 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"353367db99dbbeea", "calls": [
+      { "steps": [
+        {"op":"rounded_rect","x":0,"y":0,"width":20,"height":6,"radius":1,"color":16},
+        {"op":"rounded_rect","x":0,"y":0,"width":20,"height":6,"radius":1,"color":1,"filled":false},
+        {"op":"line","x1":1,"y1":1,"x2":18,"y2":1,"color":1},
+        {"op":"line","x1":1,"y1":4,"x2":18,"y2":4,"color":15}
+      ] }
+    ] }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"7339d5b30b3610fa", "calls": [
+      { "steps": [
+        {"op":"panel","x":0,"y":1,"width":16,"height":11,"fill":10,"outline":1,"highlight":9,"shadow":10,"bottom":0}
+      ] }
+    ] }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"237c4f28b9f5d068", "calls": [
+      { "steps": [
+        {"op":"rect","x":10,"y":3,"width":4,"height":2,"color":"orange"},
+        {"op":"rect","x":10,"y":6,"width":4,"height":4,"color":"light_gray"},
+        {"op":"ellipse","x":6,"y":9,"width":12,"height":12,"color":"red","filled":true}
+      ] },
+      { "light":"top-left", "steps": [
+        {"op":"clear"},
+        {"op":"shape","kind":"ellipse","points":[[5.5,9],[18.5,21.5]],"ramp":["purple","red","red"],"outline":"black","id":"body"},
+        {"op":"shape","kind":"ellipse","points":[[7,11],[15,19]],"ramp":["red","orange"],"id":"liquid_glow","clip":{"last":true}},
+        {"op":"shape","kind":"polygon","points":[[9.5,6],[14.5,6],[14.5,10.5],[9.5,10.5]],"ramp":["gray","light_gray"],"form":"tube","outline":"black","id":"neck"},
+        {"op":"shape","kind":"polygon","points":[[9,5],[15,5],[15,7],[9,7]],"ramp":["light_gray","white"],"outline":"black","id":"lip"},
+        {"op":"shape","kind":"polygon","points":[[10,2],[14,2],[13.5,5.5],[10.5,5.5]],"ramp":["purple","orange","yellow"],"outline":"black","id":"cork"},
+        {"op":"shape","kind":"stroke","points":[[9.5,11.5],[8,14],[8.5,16.5]],"ramp":["white"],"widths":[1.5,2,1],"id":"shine"},
+        {"op":"pixels","pixels":[[10,12,"white"],[11,13,"yellow"],[14,17,"purple"],[15,16,"purple"]]}
+      ] }
+    ] }
+  ]
+}

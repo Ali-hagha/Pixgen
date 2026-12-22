@@ -2,8 +2,8 @@
   "format": "pxdef",
   "version": 1,
   "name": "slider_track",
-  "width": 16,
-  "height": 5,
+  "width": 20,
+  "height": 6,
   "paletteProfile": "preset:sweetie16",
   "slice9": [
     2,
@@ -31,10 +31,11 @@
     "#333C57FF"
   ],
   "rows": [
-    ".11111111111111.",
-    "1GGGGGGGGGGGGGG1",
-    "1GGGGGGGGGGGGGG1",
-    "1FFFFFFFFFFFFFF1",
-    ".11111111111111."
+    ".111111111111111111.",
+    "11111111111111111111",
+    "1GGGGGGGGGGGGGGGGGG1",
+    "1GGGGGGGGGGGGGGGGGG1",
+    "1FFFFFFFFFFFFFFFFFF1",
+    ".111111111111111111."
   ]
 }

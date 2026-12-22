@@ -289,7 +289,7 @@
   ],
   "meta": {
     "app": "pixgen",
-    "version": "1.1.0",
+    "version": "2.2.0",
     "image": "rpg_kit.png",
     "format": "RGBA8888",
     "size": {

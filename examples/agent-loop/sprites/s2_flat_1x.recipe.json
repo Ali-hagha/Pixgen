@@ -1,0 +1,13 @@
+{
+  "format": "pixgen-recipe",
+  "version": 1,
+  "cels": [
+    { "frame":0,"layer":0,"hash":"0012388f042d2554", "calls": [
+      { "steps": [
+        {"op":"rect","x":10,"y":3,"width":4,"height":2,"color":"orange"},
+        {"op":"rect","x":10,"y":6,"width":4,"height":4,"color":"light_gray"},
+        {"op":"ellipse","x":6,"y":9,"width":12,"height":12,"color":"red","filled":true}
+      ] }
+    ] }
+  ]
+}
