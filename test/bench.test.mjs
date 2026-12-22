@@ -267,3 +267,24 @@ describe("Blind comparison", () => {
       await assert.rejects(buildSheet({ tasks: pick(["hen"]), oldDir: root, newDir: root, outDir }), /No subject/);
     }));
 });
+
+describe("Briefs for drawing in agent sessions", () => {
+  it("add this version's workflow prompt for each subject, and call no API", async () => {
+    const out = await fs.mkdtemp(path.join(os.tmpdir(), "pixgen-briefs-"));
+    try {
+      const run = promisify(execFile);
+      const args = ["bench/run.mjs", "--set", "practice", "--tasks", "tomato,walk,barrel", "--passes", "3"];
+      const env = { ...process.env, ANTHROPIC_API_KEY: "" };
+      await run(process.execPath, [...args, "--repeats", "2", "--guide", "--briefs", "--out", out], { env });
+      const brief = (id) => fs.readFile(path.join(out, id, "brief.md"), "utf8");
+      const tomato = await brief("tomato.2");
+      assert.match(tomato, /^Draw a 24x24 pixel-art icon of a ripe tomato.*at most 3 passes/);
+      assert.match(tomato, /Create a 24x24 pixel-art sprite for: tomato\.[\s\S]*Use palette preset\/profile "pico8"/);
+      assert.match(await brief("walk.1"), /Author a 4-frame animation for: walk/);
+      assert.match(await brief("barrel.1"), /create_stack/);
+      assert.equal((await fs.readdir(out)).length, 6);
+    } finally {
+      await fs.rm(out, { recursive: true, force: true });
+    }
+  });
+});

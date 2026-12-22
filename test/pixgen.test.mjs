@@ -128,6 +128,11 @@ describe("UI panels and pixmaps", () => {
     assert.equal(ops.pixmap(c, 0, 0, ["a.b", " a"], { a: 1, b: 2 }), 3);
     assert.deepEqual(rows(c), ["1.2", ".1."]);
     assert.throws(() => ops.pixmap(c, 0, 0, ["z"], { a: 1 }), /not in key/);
+    // A key may say again that '.' is transparent, but not give it a colour
+    const before = c.pixels[0][0];
+    ops.pixmap(c, 0, 0, [". a"], { ".": 0, " ": 0, a: 1 });
+    assert.deepEqual([c.pixels[0][0], c.pixels[0][2]], [before, 1]);
+    assert.throws(() => ops.pixmap(c, 0, 0, ["."], { ".": 1 }), /can only be 0/);
     assert.throws(() => ops.pixmap(c, 2, 0, ["aa"], { a: 1 }), /x=\d+ is outside the \d+x\d+ canvas/);
   });
 });

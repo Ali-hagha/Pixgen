@@ -37,6 +37,34 @@ export async function writeSetup(task, root) {
 }
 
 /** The sentence that holds both sides of a comparison to the same amount of revision. */
+/**
+ * The arguments for the workflow prompt that fits a practice subject, as a user would pick it: its name, size and
+ * palette, and the frame count for an animation. Undefined for benchmark tasks that aren't art subjects.
+ */
+export function guideFor(task) {
+  const sprite = task.expect?.sprites?.[0];
+  const stack = task.expect?.stack;
+  const size = (o) => (o?.width ? `${o.width}x${o.height}` : undefined);
+  const subject = task.id;
+  const defined = (args) => Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+  switch (task.art?.type) {
+    case "stack":
+      return { name: "create-sprite-stack", arguments: defined({ subject, size: size(stack) }) };
+    case "animation":
+      return {
+        name: "create-animation-frames",
+        arguments: defined({ subject, frames: /(\d+)-frame/.exec(task.prompt)?.[1] }),
+      };
+    case "sprite":
+      return {
+        name: "create-pixel-sprite",
+        arguments: defined({ subject, size: size(sprite), palettePreset: sprite?.palette }),
+      };
+    default:
+      return undefined;
+  }
+}
+
 export function passRule(passes) {
   return passes === 1
     ? "Draw it in one pass: finish the drawing once and don't revise it afterwards."

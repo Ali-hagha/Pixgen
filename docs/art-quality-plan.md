@@ -336,6 +336,27 @@ Not planned, because nothing measured so far needs them. Losses tagged in the lo
 |---|---|---|---|---|
 | 2026-12-21 | 0, baseline: v2.1.0 with up to 3 passes against 1 pass | 7 / 7 / 4 | form 3, material 2, colour 2 | None: this measures process, not a change |
 | 2026-12-21 | 6, round 1: new working tree against v2.1.0 (3 passes, 1 repeat) | 6 / 5 / 7 (held-out: 2 / 3 / 1) | form 6, colour 2 (across both sets) | Allowed `review` and `against` together in `preview` (18 of 25 errors on new) |
+| 2026-12-22 | 6, round 2: fixed build with `--guide`, against v2.1.0 with its own guide (3 passes, 6 practice subjects) | 3 / 1 / 2 | form 1 (slime) | `pixmap` keys may map `.` to 0; corrected the round 1 error notes |
+
+**Phase 6 round 2 notes.** A small check, not the final run: 6 practice subjects, one drawing per side, drawn by
+Claude Code subagents (3 subjects each, `full` profile) and picked blind by the maintainer (`bench/results/round2-sheet`).
+Each side's brief added its own version's workflow prompt (`npm run bench -- --guide --briefs`).
+
+- **Picks:** 3 / 1 / 2, **75%** of decided pairs. With 4 decided pairs this is a direction, not proof. New won cabbage,
+  carrot and adventurer, three of round 1's losses; it tied potion and cottage and lost slime.
+- **The guide was followed:** every new drawing used `shape`, `review`, `against` and `edits`; 3 of 6 used `pixmap`. No
+  v2.1.0 drawing used any of them, and four of its six stopped after 2 of their 3 passes.
+- **Errors:** 2 a side. New: a `pixmap` letter missing from its key, and `edits` on an id shared by several steps.
+  v2.1.0: one `.` key in `pixmap` (the error this round fixed), and one malformed call.
+- **Cost:** new averaged 13.7 tool calls a drawing against 11.3.
+- **The loss:** the new slime is shaded in blotches of two greens, its highlight runs into the eyes so the face is hard to
+  read, and it touches the right edge. The v2.1.0 slime, shaded by hand, has a clean dark-to-light ramp and a clear face. The new one is a
+  single `shape` blob with a 4- and then 5-colour ramp, so the blotches come from the step's own shading of a wide, low
+  dome. Looked into: with a 3-colour ramp the part of a form facing the viewer lands on the line between the mid and light
+  colours, so that line crosses the middle of every round form, here through the face. A curve that puts the middle
+  inside a mid colour moved only a thin band and wasn't clearly better on ten sprites
+  (`bench/results/shading-old-vs-new.png`), so shading stays as it is. Revisit if more losses point at it.
+- **Next:** the final run on practice and held-out sets with 2 repeats, before changing anything else.
 
 **Phase 6 round 1 notes.** One drawing per subject and side, drawn by isolated Antigravity subagents (Gemini Helium
 High, 1 subject per agent, `full` profile) and judged blind by the maintainer (`bench/results/phase6-sheet-practice`,
@@ -366,8 +387,13 @@ maintainer's picks.
   - By contrast, `tree` (unanimous win) combined `shape`, `shade`, `texture`, `clip`, `edits`, and a tinted `dark_blue`
     outline.
 - **Open follow-ups for round 2:** steer agents away from single round-ball `shape` silhouettes on leafy subjects and
-  from pure `black` outlines where tinted dark outlines fit better; inspect the remaining 7 `draw` / `draw(edits)`
-  errors (including `edits` using `#1` instead of step numbers).
+  from pure `black` outlines where tinted dark outlines fit better; make the 7 `draw` errors less likely.
+- **The 7 `draw` errors**, found by replaying the logs against the fixed build: 3 `pixmap` keys that mapped `.` to 0 (now
+  accepted), a `pixmap` letter missing from its key, an empty `pixels` list, two steps sharing an id given to `edits`,
+  and a call without `path`. `#1` in `edits` was not one of them: it is the right way to name step 1.
+- **What this round did not test:** the briefs held only the subject, so no agent saw the rewritten `create-pixel-sprite`
+  prompt; and the preview error hit 18 of 24 new runs, so most of them lost a review or a comparison. Round 2 uses
+  `--guide` (each side gets its own version's prompt) and 2 repeats, with the fixed build.
 
 **Baseline notes.** One drawing per subject and side, drawn by Claude Code subagents (2 or 3 subjects each) and picked by
 the maintainer. Six drawings that went over their pass limit were cut back to it from their call logs, and two were redrawn.

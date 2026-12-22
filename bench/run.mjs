@@ -19,7 +19,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createPixgenServer } from "../dist/server.js";
 import { PIXGEN_VERSION } from "../dist/version.js";
 import { Workspace } from "../dist/workspace.js";
-import { checkTask, contactSheet, passRule, writeSetup } from "./checks.mjs";
+import { checkTask, contactSheet, guideFor, passRule, writeSetup } from "./checks.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +41,8 @@ const { values: opts } = parseArgs({
     passes: { type: "string" },
     repeats: { type: "string", default: "1" },
     tools: { type: "string", default: "full" },
+    guide: { type: "boolean", default: false },
+    briefs: { type: "boolean", default: false },
     "max-turns": { type: "string", default: "40" },
     concurrency: { type: "string", default: "2" },
     out: { type: "string" },
@@ -59,6 +61,9 @@ if (opts.help) {
   --passes <1..9>     Tell the model how many drawing passes it may make (default: say nothing)
   --repeats <n>       Draw each task n times, in <task>.1, <task>.2, ... (default 1)
   --tools <profile>   Pixgen tool profile: core | full (default full)
+  --guide             Add this Pixgen's workflow prompt for the subject (create-pixel-sprite and the like) to each task
+  --briefs            Write each task's brief to <out>/<task>/brief.md and stop: for drawing in ordinary agent
+                      sessions, with no API calls
   --max-turns <n>     Model turns per task before giving up (default 40)
   --concurrency <n>   Tasks run at once (default 2)
   --out <dir>         Results folder (default bench/results/<timestamp>)
@@ -99,6 +104,19 @@ const tasks = (wanted ? allTasks.filter((t) => wanted.includes(t.id)) : allTasks
   const prompt = passes === undefined ? t.prompt : `${t.prompt} ${passRule(passes)}`;
   return Array.from({ length: repeats }, (_, i) => ({ ...t, prompt, id: repeats > 1 ? `${t.id}.${i + 1}` : t.id }));
 });
+if (opts.guide) {
+  // The prompt comes from the Pixgen being measured, so each version is given its own guidance
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const mcp = new Client({ name: "pixgen-bench", version: PIXGEN_VERSION });
+  await Promise.all([createPixgenServer(new Workspace({ root: here })).connect(serverSide), mcp.connect(clientSide)]);
+  for (const t of tasks) {
+    const guide = guideFor(t);
+    if (!guide) continue;
+    const got = await mcp.getPrompt(guide);
+    t.prompt = `${t.prompt}\n\n${got.messages.map((m) => m.content.text).join("\n\n")}`;
+  }
+  await mcp.close();
+}
 if (!["core", "full"].includes(opts.tools)) {
   console.error(`--tools must be core or full, got ${opts.tools}.`);
   process.exit(1);
@@ -108,6 +126,15 @@ const concurrency = Math.max(1, Number.parseInt(opts.concurrency, 10) || 1);
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const outDir = path.resolve(opts.out ?? path.join(here, "results", stamp));
 await fs.mkdir(outDir, { recursive: true });
+
+if (opts.briefs) {
+  for (const t of tasks) {
+    await fs.mkdir(path.join(outDir, t.id), { recursive: true });
+    await fs.writeFile(path.join(outDir, t.id, "brief.md"), `${t.prompt}\n`);
+  }
+  console.log(`Wrote ${tasks.length} brief(s) to ${outDir}. Nothing was sent to the API.`);
+  process.exit(0);
+}
 
 const anthropic = new Anthropic();
 

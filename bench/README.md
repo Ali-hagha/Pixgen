@@ -55,6 +55,10 @@ npm run bench:compare -- score bench/results/sheet
   `npm install` and the first command there.
 - `--passes` tells the model how often it may revise. Keep it, the model and the prompts the same on both sides;
   otherwise the sheet measures those too (it warns when the runs' settings differ).
+- `--guide` adds the workflow prompt a user would pick for the subject (such as `create-pixel-sprite`), taken from the
+  Pixgen being measured, so each version gets its own. Use it on both sides or neither.
+- `--briefs` writes each task's brief to `<out>/<task>/brief.md` and stops, with no API calls, for drawing in ordinary
+  agent sessions: `npm run bench -- --set practice --passes 3 --repeats 2 --guide --briefs --out bench/results/new`.
 - `bench:compare` makes no API calls. It also takes drawings made in an ordinary agent session: a folder with
   `<subject>/art/...` or `<subject>.<n>/art/...`, or one workspace holding every subject at its own path.
 - `key.json` says which side is which. Don't open it before picking.

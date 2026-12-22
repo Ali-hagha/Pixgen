@@ -238,8 +238,10 @@ export function pixmap(c: CanvasState, x: number, y: number, rows: string[], key
   assertInt("y", y);
   if (!Array.isArray(rows) || rows.length === 0) throw new Error("rows must be a non-empty array of strings.");
   for (const [ch, ci] of Object.entries(key)) {
-    if (ch.length !== 1 || ch === "." || ch === " ")
-      throw new Error(`key '${ch}' must be one character, not '.' or ' '.`);
+    if (ch.length !== 1) throw new Error(`key '${ch}' must be one character.`);
+    // '.' and ' ' always mean "leave this pixel", which a key can say again but not change
+    if ((ch === "." || ch === " ") && ci !== 0)
+      throw new Error(`key '${ch}' can only be 0: '.' and ' ' leave pixels as they are. Use another character.`);
     assertColor(c, ci);
   }
   const pixels: PixelTuple[] = [];
